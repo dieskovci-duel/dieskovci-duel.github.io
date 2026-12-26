@@ -1,0 +1,100 @@
+@font-face {
+  font-family: 'Sofia Extra';
+  src: url('@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-ext-wght-normal.woff2') format('woff2');
+  font-weight: 1 1000;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0;
+}
+@font-face {
+  font-family: 'Sofia Extra';
+  src: url('@fontsource-variable/sofia-sans-extra-condensed/files/sofia-sans-extra-condensed-latin-wght-normal.woff2') format('woff2');
+  font-weight: 1 1000;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F, U+2122, U+2212;
+}
+@font-face {
+  font-family: 'Sofia';
+  src: url('@fontsource-variable/sofia-sans/files/sofia-sans-latin-ext-wght-normal.woff2') format('woff2');
+  font-weight: 1 1000;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0;
+}
+@font-face {
+  font-family: 'Sofia';
+  src: url('@fontsource-variable/sofia-sans/files/sofia-sans-latin-wght-normal.woff2') format('woff2');
+  font-weight: 1 1000;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+2000-206F, U+2122, U+2212;
+}
+
+:root {
+  --studio: #17111f;
+  --panel: #241a31;
+  --line: #4a3b5e;
+  --cream: #fff6e9;
+  --muted: #bcaecb;
+  --p0: #ff6b35;
+  --p0-deep: #4a1d1c;
+  --p1: #2f7bff;
+  --p1-deep: #14264f;
+  --right: #35d07f;
+  --display: 'Sofia Extra', 'Arial Narrow', sans-serif;
+  --text: 'Sofia', system-ui, sans-serif;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body {
+  background: var(--studio);
+  color: var(--cream);
+  font: 500 1.0625rem/1.45 var(--text);
+  -webkit-tap-highlight-color: transparent;
+}
+h1, h2, p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 3px solid var(--cream); outline-offset: 3px; }
+
+/* Dve polovice štúdia, ktoré delí šikmý švík. --seam je jeho poloha v %. */
+.halves { position: absolute; inset: 0; overflow: hidden; background: var(--cream); }
+.half { position: absolute; inset: 0; }
+.half.left {
+  background: radial-gradient(90% 90% at 0% 100%, #8f3320, var(--p0-deep) 65%);
+  clip-path: polygon(0 0, calc(var(--seam) * 1% + 5vw - 2px) 0, calc(var(--seam) * 1% - 5vw - 2px) 100%, 0 100%);
+}
+.half.right {
+  background: radial-gradient(90% 90% at 100% 100%, #1f4aa8, var(--p1-deep) 65%);
+  clip-path: polygon(calc(var(--seam) * 1% + 5vw + 2px) 0, 100% 0, 100% 100%, calc(var(--seam) * 1% - 5vw + 2px) 100%);
+}
+
+.btn {
+  border: 0;
+  border-radius: 10px;
+  padding: 0.7em 1.4em;
+  background: var(--cream);
+  color: var(--studio);
+  font-weight: 750;
+  transition: transform 0.15s;
+}
+.btn:hover { transform: translateY(-2px); }
+.btn:active { transform: translateY(1px); }
+.quiet {
+  border: 0;
+  background: none;
+  padding: 0.6em 0.5em;
+  color: var(--cream);
+  text-decoration: underline;
+  text-decoration-color: rgb(255 246 233 / 0.4);
+  text-underline-offset: 0.25em;
+}
+.quiet:hover { text-decoration-color: currentColor; }
+
+.veil { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgb(23 17 31 / 0.8); padding: 1rem; }
+.box { background: var(--panel); border-radius: 14px; padding: 2rem; text-align: center; display: grid; justify-items: center; gap: 1rem; max-width: 30rem; }
+.box h2 { font: 850 2.5rem/1 var(--display); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
