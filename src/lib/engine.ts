@@ -30,6 +30,11 @@ export interface Player {
 
 export const MAX_TEAM = 4;
 export const FAMILY = 'Rodina';
+/** Kategória potrebuje dve otázky do 2. kola a jednu do 3. kola. */
+export const CATEGORY_MIN = 3;
+/** Otázky, ktoré pridali hráči. */
+export const OWN = 'own-';
+const isOwn = (q: Question) => q.id.startsWith(OWN);
 
 export const RULES = {
   rapidQuestions: 10,
@@ -140,7 +145,12 @@ export function drawContent(
   const free = new Set(shuffle(all.filter((q) => !retired.has(q.id)), rng));
   const take = (round: 0 | 1 | 2, count: number, cat?: string): Question[] => {
     const levels = LEVELS[difficulty][round];
-    const cost = (q: Question) => (used.has(q.id) ? 2 : 0) + (q.cat === FAMILY || levels.includes(q.level) ? 0 : 1);
+    const cost = (q: Question) => {
+      if (used.has(q.id)) return isOwn(q) || levels.includes(q.level) ? 2 : 3;
+      // Vlastná otázka by sa medzi desiatkami iných v kategórii stratila, preto ide prvá.
+      if (isOwn(q)) return cat ? -1 : 0;
+      return levels.includes(q.level) ? 0 : 1;
+    };
     const best = [...free].filter((q) => !cat || q.cat === cat).sort((x, y) => cost(x) - cost(y)).slice(0, count);
     best.forEach((q) => free.delete(q));
     return best;
@@ -148,11 +158,16 @@ export function drawContent(
 
   const counts = new Map<string, number>();
   for (const q of free) counts.set(q.cat, (counts.get(q.cat) ?? 0) + 1);
-  // Kategória potrebuje dve otázky do 2. kola a jednu do 3. kola.
-  const cats = [...counts].filter(([, n]) => n >= 3).map(([cat]) => cat);
+  const cats = [...counts].filter(([, n]) => n >= CATEGORY_MIN).map(([cat]) => cat);
+  const builtIn = new Set(all.filter((q) => !isOwn(q)).map((q) => q.cat));
+  // Kategórie od hráčov majú prednosť, zaberú však najviac polovicu tabule. Rodina ide prvá.
   const choose = (count: number) => {
-    const mixed = shuffle(cats, rng).sort((x, y) => Number(y === FAMILY) - Number(x === FAMILY));
-    return shuffle(mixed.slice(0, count), rng);
+    const made = shuffle(cats.filter((cat) => !builtIn.has(cat)), rng)
+      .sort((x, y) => Number(y === FAMILY) - Number(x === FAMILY))
+      .slice(0, Math.floor(count / 2));
+    const rest = shuffle(cats.filter((cat) => !made.includes(cat)), rng)
+      .sort((x, y) => Number(builtIn.has(y)) - Number(builtIn.has(x)));
+    return shuffle([...made, ...rest].slice(0, count), rng);
   };
   const [n2, n3] = RULES.boards[format];
   const cats3 = choose(n3);

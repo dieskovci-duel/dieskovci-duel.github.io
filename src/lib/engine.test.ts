@@ -208,7 +208,7 @@ test('víťaz: body, potom počet správnych odpovedí, inak remíza', () => {
 });
 
 test('losovanie: vyradené nikdy, použité až nakoniec, rodinná kategória vždy', () => {
-  const own = [1, 2, 3].map((i): Question => ({ id: `own${i}`, q: `Q${i}`, a: 'a', wrong: ['b', 'c', 'd'], cat: FAMILY, level: 2 }));
+  const own = [1, 2, 3].map((i): Question => ({ id: `own-${i}`, q: `Q${i}`, a: 'a', wrong: ['b', 'c', 'd'], cat: FAMILY, level: 2 }));
   const retired = new Set(all.slice(0, 40).map((q) => q.id));
   const used = new Set(all.filter((q) => q.cat === 'Zemepis').slice(0, 30).map((q) => q.id));
   for (let i = 0; i < 30; i++) {
@@ -218,6 +218,37 @@ test('losovanie: vyradené nikdy, použité až nakoniec, rodinná kategória v�
     assert.equal(new Set(flat.map((q) => q.id)).size, 50);
     assert.ok(flat.every((q) => !retired.has(q.id) && !used.has(q.id)));
     assert.ok(c.board2.some((b) => b.cat === FAMILY) && c.board3.some((b) => b.cat === FAMILY));
+  }
+});
+
+test('vlastná otázka v kategórii z hry padne prednostne, kým nebola použitá', () => {
+  const own: Question = { id: 'own-1', q: 'Q', a: 'a', wrong: ['b', 'c', 'd'], cat: 'Zemepis', level: 2 };
+  const drawn = (used: Set<string>) => {
+    let boards = 0, hits = 0;
+    for (let i = 0; i < 60; i++) {
+      const c = drawContent([...all, own], 'hard', 'full', used, none);
+      const items = [...c.board2, ...c.board3].filter((b) => b.cat === 'Zemepis').flatMap((b) => b.questions);
+      if (items.length) boards++;
+      if (items.includes(own)) hits++;
+    }
+    return { boards, hits };
+  };
+  const fresh = drawn(none);
+  assert.ok(fresh.boards > 0 && fresh.hits === fresh.boards);
+  assert.equal(drawn(new Set([own.id])).hits, 0, 'použitá čaká, kým sa minú ostatné');
+});
+
+test('kategórie od hráčov zaberú najviac polovicu tabule', () => {
+  const cats = [FAMILY, 'Vianoce', 'Chata', 'Pes', 'Lego', 'Rybárčenie', 'Záhrada', 'Móda'];
+  const own = cats.flatMap((cat, c) => [1, 2, 3].map((i): Question => ({ id: `own-${c}${i}`, q: `Q${c}${i}`, a: 'a', wrong: ['b', 'c', 'd'], cat, level: 2 })));
+  for (const format of ['full', 'short'] as const) {
+    for (let i = 0; i < 20; i++) {
+      const c = drawContent([...all, ...own], 'mix', format, none, none);
+      for (const board of [c.board2, c.board3]) {
+        const made = board.filter((b) => cats.includes(b.cat));
+        assert.ok(made.length >= 1 && board.length - made.length >= Math.floor(board.length / 2), `${format} ${made.length}/${board.length}`);
+      }
+    }
   }
 });
 

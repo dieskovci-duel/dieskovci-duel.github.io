@@ -1,9 +1,8 @@
-import slovak from '../data/questions.json';
-import opentdb from '../data/opentdb.json';
 import {
   MAX_TEAM, act, activeSide, createMatch, drawContent, tick, viewOf,
-  type Action, type Difficulty, type Format, type Match, type Player, type Question, type Side, type View,
+  type Action, type Difficulty, type Format, type Match, type Player, type Side, type View,
 } from './engine.ts';
+import { bank } from './questions.ts';
 import { CODE_LENGTH, Room, cleanCode, randomId } from './room.ts';
 import { save, saved } from './storage.svelte.ts';
 
@@ -259,7 +258,7 @@ class Session {
         players.filter((p) => p.side === s).map(({ name, dyslexic }) => ({ name, dyslexic }))) as typeof saved.teams;
       save();
     }
-    const all = [...(slovak as Question[]), ...(opentdb as Question[]), ...$state.snapshot(saved.own)];
+    const all = [...bank, ...$state.snapshot(saved.own)];
     try {
       const content = drawContent(all, this.lobby.difficulty, this.lobby.format, new Set(saved.used), new Set(saved.retired));
       this.#match = createMatch(randomId(), players, content, Math.random() < 0.5 ? 0 : 1);

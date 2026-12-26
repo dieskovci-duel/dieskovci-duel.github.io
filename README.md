@@ -45,7 +45,7 @@ npm run build    # hotová stránka v dist/
 
 Polia: `q` otázka, `a` správna odpoveď, `wrong` tri nesprávne, `cat` téma, `level` obtiažnosť 1 až 3, `id` jedinečné označenie.
 
-Rodinné otázky pridávaj priamo v hre cez „Vlastné otázky“. Od troch otázok majú v zápase vlastnú kategóriu. Ostávajú v danom zariadení, v online hre sa použijú tie, ktoré má hostiteľ.
+Ďalšie otázky pridávaj priamo v hre cez „Vlastné otázky“, do existujúcej kategórie alebo do novej. Keď sa názov podobá kategórii, ktorá už existuje, hra sa opýta, či otázka patrí tam (iné slová pre kategórie sú v `src/lib/categories.ts`). Nová kategória sa na tabuli objaví od troch otázok a kategórie od hráčov zaberú najviac polovicu tabule. Otázky ostávajú v danom zariadení, v online hre sa použijú tie, ktoré má hostiteľ.
 
 ## GitHub Pages
 

@@ -297,12 +297,12 @@
   .tile:not(:disabled) { border-color: var(--floor); }
   .tile:not(:disabled):hover { background: var(--panel); }
   .board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(0.5rem, 1.4vw, 1rem); }
-  .board .tile { display: grid; place-content: center; justify-items: center; gap: 0.6rem; min-height: clamp(5rem, 19vh, 10rem); padding: 0.4rem; font: 800 clamp(1.3rem, min(2.7vw, 4.6vh), 2.5rem) / 1 var(--display); }
+  .board .tile { display: grid; grid-template-columns: minmax(0, 100%); place-content: center; justify-items: center; text-align: center; overflow-wrap: anywhere; gap: 0.6rem; min-height: clamp(5rem, 19vh, 10rem); padding: 0.4rem; font: 800 clamp(1.3rem, min(2.7vw, 4.6vh), 2.5rem) / 1 var(--display); }
   .gone { opacity: 0.35; text-decoration: line-through; }
   .left { display: flex; gap: 0.35rem; }
   .left i { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--cream); }
   .left .used { background: var(--line); }
-  .category { justify-self: center; padding: 0.15em 0.5em 0.2em; background: var(--studio); border-radius: 14px; font: 900 clamp(2.75rem, min(13vh, 15vw), 7.5rem) / 0.95 var(--display); text-align: center; }
+  .category { justify-self: center; padding: 0.15em 0.5em 0.2em; background: var(--studio); border-radius: 14px; font: 900 clamp(2.75rem, min(13vh, 15vw), 7.5rem) / 0.95 var(--display); text-align: center; overflow-wrap: anywhere; }
   .stakes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(0.5rem, 1.4vw, 1rem); }
   .stake { min-height: clamp(4rem, 15vh, 8rem); font: 900 clamp(1.8rem, 7vh, 4rem) / 1 var(--display); }
 
