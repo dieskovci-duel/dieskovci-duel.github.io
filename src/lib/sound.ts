@@ -49,6 +49,10 @@ const sounds = {
     tone(240, 0, 0.18, 'sawtooth', 0.1);
     tone(360, 0.14, 0.3, 'sawtooth', 0.1, 480);
   },
+  chat() {
+    tone(660, 0, 0.08, 'sine', 0.12);
+    tone(990, 0.07, 0.14, 'sine', 0.12);
+  },
   tick() {
     tone(900, 0, 0.06, 'square', 0.06);
   },

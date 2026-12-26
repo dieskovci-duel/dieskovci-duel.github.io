@@ -1,7 +1,8 @@
 import {
-  MAX_TEAM, act, activeSide, createMatch, drawContent, tick, viewOf,
-  type Action, type Difficulty, type Format, type Match, type Player, type Side, type View,
+  MAX_TEAM, act, activeSide, createMatch, devicesOf, drawContent, tally, tick, viewOf, vote,
+  type Action, type Choice, type Difficulty, type Format, type Match, type Player, type Side, type View,
 } from './engine.ts';
+import { CHAT_SENT, append, merge, news, spoken, type Note } from './chat.ts';
 import { bank } from './questions.ts';
 import { CODE_LENGTH, Room, cleanCode, randomId } from './room.ts';
 import { save, saved } from './storage.svelte.ts';
@@ -15,10 +16,11 @@ type LobbyOp =
   | { op: 'remove'; id: string }
   /** Hráč sa vrátil z iného zariadenia a hlási sa k svojmu menu. */
   | { op: 'claim'; id: string };
-type Request = { t: 'lobby'; op: LobbyOp } | { t: 'act'; match: string; step: number; action: Action } | { t: 'ping' } | { t: 'bye' };
+/** `at` zoradí hlasy, ktoré sa po ceste predbehli. */
+type Request = { t: 'lobby'; op: LobbyOp } | { t: 'act'; match: string; step: number; action: Action | { type: 'unvote' }; at?: number } | { t: 'say'; text: string; to: Side | null } | { t: 'ping' } | { t: 'away' } | { t: 'bye' };
 type ToHost = Request & { device: string; id: string };
 type ToClients =
-  | { t: 's'; epoch: number; seq: number; lobby: Lobby; view: View | null; online: string[]; acks: string[] }
+  | { t: 's'; epoch: number; seq: number; lobby: Lobby; view: View | null; online: string[]; acks: string[]; chat: Note[] }
   | { t: 'end' };
 
 const RESUME = 'duel:room';
@@ -26,13 +28,16 @@ const RESUME = 'duel:room';
 const LAST = 'duel:last';
 const LAST_VALID = 6 * 3600_000;
 const HEARTBEAT = 2500;
-const OFFLINE_AFTER = 13_000;
+const PING_EVERY = 2000;
+const OFFLINE_AFTER = 8000;
+/** Kto na chvíľu prepne aplikáciu, ešte sa neráta ako odpojený. */
+const AWAY_AFTER = 3000;
 const HOST_LOST_AFTER = 9000;
 const RECONNECT_EVERY = 8000;
 /** Po takom dlhom zhasnutí displeja sa spojeniu už neverí. */
 const SLEPT = 4000;
 
-interface Resume { role: 'local' | 'host' | 'client'; code: string; device: string; lobby?: Lobby; match?: Match | null }
+interface Resume { role: 'local' | 'host' | 'client'; code: string; device: string; lobby?: Lobby; match?: Match | null; chat?: Note[] }
 
 const emptyLobby = (): Lobby => ({ players: [], difficulty: saved.difficulty, format: saved.format });
 
@@ -47,11 +52,20 @@ class Session {
   online = $state<string[]>([]);
   /** Krok, na ktorý už toto zariadenie odpovedalo a čaká na potvrdenie. */
   pending = $state('');
+  /** Vlastný hlas, ktorý hostiteľ ešte nepotvrdil. */
+  #cast = $state.raw<{ id: string; key: string; choice: Choice | null } | null>(null);
   device = randomId();
   /** Hra, z ktorej toto zariadenie odišlo a môže sa do nej vrátiť. */
   back = $state.raw<Resume | null>(null);
   /** Pripojil sa uprostred duelu a ešte nepovedal, za koho hrá. */
   guest = $state(false);
+
+  chat = $state.raw<Note[]>([]);
+  chatOpen = $state(false);
+  /** Číslo poslednej prečítanej správy. */
+  chatRead = $state(0);
+  /** Hostiteľ so staršou verziou chat nepozná. */
+  hasChat = $state(false);
 
   #match: Match | null = null;
   #paused = false;
@@ -65,6 +79,9 @@ class Session {
   #seq = 0;
   #seen = new Map<string, number>();
   #acks: string[] = [];
+  #votedAt = new Map<string, number>();
+  /** Zariadenia, o ktorých sa už oznámilo, že sú preč. */
+  #gone = new Set<string>();
   #hostSeen = 0;
   #openedAt = 0;
   #connectedAt = 0;
@@ -74,6 +91,7 @@ class Session {
   #outbox: { message: ToHost; tries: number; sentAt: number }[] = [];
   #lock: WakeLockSentinel | null = null;
 
+  get players(): Player[] { return this.view?.players ?? this.lobby.players; }
   get isHost() { return this.mode === 'host' || this.mode === 'local'; }
   get isOnline() { return this.mode === 'host' || this.mode === 'client'; }
 
@@ -81,6 +99,19 @@ class Session {
   mine(side: Side | null): boolean {
     if (side === null) return false;
     return this.mode === 'local' || !!this.view?.players.some((p) => p.side === side && p.device === this.device);
+  }
+
+  /** Tím na rade hrá z viacerých zariadení, takže o svojom kroku hlasuje. */
+  get voting(): boolean {
+    // Hostiteľ so staršou verziou hlasy neposiela, ten berie prvú voľbu.
+    return this.isOnline && !!this.view?.votes && devicesOf(this.view.players, this.view.active).length > 1;
+  }
+
+  /** Hlas tohto zariadenia v aktuálnom kroku. */
+  get myVote(): Choice | null {
+    const v = this.view;
+    if (!v) return null;
+    return this.#cast?.key === `${v.id}:${v.step}` ? this.#cast.choice : v.votes[this.device] ?? null;
   }
 
   // ---------- začiatok a koniec ----------
@@ -110,6 +141,12 @@ class Session {
     this.device = resume.device;
     this.lobby = resume.lobby ?? emptyLobby();
     this.#match = resume.match ?? null;
+    // Zápas uložený staršou verziou hlasy nemá.
+    if (this.#match) this.#match.votes ??= {};
+    this.chat = resume.chat ?? [];
+    this.chatRead = this.chat.at(-1)?.n ?? 0;
+    // Kým sa ostatní ozvú, ráta sa s nimi, aby za tím nerozhodol jediný hlas.
+    for (const p of this.lobby.players) if (p.device !== this.device) this.#seen.set(p.device, performance.now());
     // Po obnovení stránky hra počká, kým ju hostiteľ znova spustí.
     this.#paused = !!this.#match && this.#match.phase !== 'done';
   }
@@ -186,6 +223,13 @@ class Session {
     this.link = 'connecting';
     this.online = [];
     this.pending = '';
+    this.#cast = null;
+    this.#votedAt.clear();
+    this.#gone.clear();
+    this.chat = [];
+    this.chatOpen = false;
+    this.chatRead = 0;
+    this.hasChat = mode === 'host';
     this.guest = false;
     this.device = randomId();
     this.#match = null;
@@ -258,11 +302,30 @@ class Session {
   /** Aplikácia ide na pozadie alebo zhasol displej. */
   sleep() {
     this.#hiddenAt = performance.now();
+    if (this.mode === 'client') this.#room?.send({ t: 'away', device: this.device, id: '' } satisfies ToHost);
   }
 
   /** Zariadenie je znova na internete. */
   network() {
     this.#reconnect();
+  }
+
+  // ---------- chat ----------
+
+  /** Pošle správu všetkým, alebo len jednému tímu. */
+  say(text: string, to: Side | null) {
+    if (this.mode === 'client') this.#request({ t: 'say', text, to });
+    else this.#hear(this.device, text, to);
+  }
+
+  #hear(device: string, text: unknown, to: unknown) {
+    this.#note(spoken(this.players, device, text, to, device === this.device ? 'Hostiteľ' : 'Divák'));
+  }
+
+  #note(note: Omit<Note, 'n'> | null) {
+    if (!note || this.mode !== 'host') return;
+    this.chat = append(this.chat, note);
+    this.#publish();
   }
 
   // ---------- hala ----------
@@ -304,6 +367,7 @@ class Session {
         if (p.id === op.id && !this.online.includes(p.device)) p.device = device;
       }
       this.#publish();
+      if (this.players.some((p) => p.id === op.id && p.device === device)) this.#note(news(this.players, device, 'back'));
       return;
     }
     if (this.#match) return;
@@ -369,7 +433,21 @@ class Session {
     } else this.#applyAction(action, this.device, v.id, v.step);
   }
 
-  #applyAction(action: Action, device: string, match: string, step: number) {
+  /** Potvrdí hlas za tím, `null` ho stiahne. */
+  vote(choice: Choice | null) {
+    const v = this.view;
+    if (!v || v.paused || !this.voting || !this.mine(v.active)) return;
+    const action = choice ?? { type: 'unvote' as const };
+    if (this.mode === 'host') return this.#applyAction(action, this.device, v.id, v.step);
+    const at = Math.max(Date.now(), (this.#votedAt.get(this.device) ?? 0) + 1);
+    this.#votedAt.set(this.device, at);
+    // Platí len posledný hlas, starší sa už doručovať nemusí.
+    this.#outbox = this.#outbox.filter((x) => x.message.t !== 'act');
+    const id = this.#request({ t: 'act', match: v.id, step: v.step, action, at });
+    this.#cast = { id, key: `${v.id}:${v.step}`, choice };
+  }
+
+  #applyAction(action: Action | { type: 'unvote' }, device: string, match: string, step: number, at = 0) {
     const m = this.#match;
     if (!m || this.#paused || m.id !== match || m.step !== step) return;
     if (this.mode !== 'local') {
@@ -378,8 +456,15 @@ class Session {
         ? device === this.device
         : m.players.some((p) => p.side === side && p.device === device);
       if (!allowed) return;
+      if (action.type !== 'next' && action.type !== 'start' && devicesOf(m.players, side).length > 1) {
+        if (at < (this.#votedAt.get(device) ?? 0)) return;
+        this.#votedAt.set(device, at);
+        vote(m, device, action.type === 'unvote' ? null : action);
+        this.#publish();
+        return;
+      }
     }
-    if (act(m, action)) this.#publish();
+    if (action.type !== 'unvote' && act(m, action)) this.#publish();
   }
 
   #loop() {
@@ -391,13 +476,22 @@ class Session {
     if (this.mode === 'host') {
       const online = [this.device, ...[...this.#seen].filter(([, at]) => now - at < OFFLINE_AFTER).map(([d]) => d)];
       if (online.join() !== this.online.join()) {
+        const before = this.online;
         this.online = online;
         this.#lastSent = 0;
+        for (const d of before) {
+          if (online.includes(d) || this.#gone.has(d)) continue;
+          this.#gone.add(d);
+          this.#note(news(this.players, d, 'away'));
+        }
+        for (const d of online) if (this.#gone.delete(d)) this.#note(news(this.players, d, 'back'));
       }
     }
     const m = this.#match;
     if (m && !this.#paused) {
       const side = activeSide(m);
+      // Na odpojených sa nečaká, inak by tím zablokovali.
+      if (this.mode === 'host') tally(m, devicesOf(m.players, side).filter((d) => this.online.includes(d)));
       const remote = this.mode === 'host' && m.players.some((p) => p.side === side && p.device !== this.device);
       // Strop zastaví čas, keď je hra na pozadí alebo zariadenie zaspalo.
       tick(m, Math.min(dt, this.mode === 'local' ? 0.25 : 1.5), remote ? 1 : 0);
@@ -423,6 +517,7 @@ class Session {
     this.#room?.send({
       t: 's', epoch: this.#epoch, seq: ++this.#seq, lobby: $state.snapshot(this.lobby),
       view: this.view, online: $state.snapshot(this.online), acks: this.#acks,
+      chat: this.chat.slice(-CHAT_SENT),
     } satisfies ToClients);
   }
 
@@ -430,7 +525,7 @@ class Session {
     const base = { code: this.code, device: this.device };
     return this.mode === 'client'
       ? { role: 'client', ...base }
-      : { role: this.mode === 'host' ? 'host' : 'local', ...base, lobby: $state.snapshot(this.lobby), match: this.#match };
+      : { role: this.mode === 'host' ? 'host' : 'local', ...base, lobby: $state.snapshot(this.lobby), match: this.#match, chat: this.chat.slice(-CHAT_SENT) };
   }
 
   #remember() {
@@ -445,8 +540,15 @@ class Session {
     if (typeof message?.device !== 'string') return;
     if (message.t === 'bye') {
       this.#seen.delete(message.device);
+      this.#gone.add(message.device);
+      this.online = this.online.filter((d) => d !== message.device);
+      this.#note(news(this.players, message.device, 'left'));
       if (!this.#match) this.lobby.players = this.lobby.players.filter((p) => p.device !== message.device);
       this.#publish();
+      return;
+    }
+    if (message.t === 'away') {
+      this.#seen.set(message.device, performance.now() - OFFLINE_AFTER + AWAY_AFTER);
       return;
     }
     const known = this.#seen.has(message.device);
@@ -458,16 +560,18 @@ class Session {
     if (this.#acks.includes(message.id)) return;
     this.#acks = [...this.#acks, message.id].slice(-24);
     if (message.t === 'lobby') this.#applyLobby(message.op, message.device);
-    if (message.t === 'act') this.#applyAction(message.action, message.device, message.match, message.step);
+    if (message.t === 'act') this.#applyAction(message.action, message.device, message.match, message.step, message.at);
+    if (message.t === 'say') this.#hear(message.device, message.text, message.to);
     this.#publish();
   }
 
   // ---------- pripojené zariadenie ----------
 
-  #request(request: Request) {
+  #request(request: Request): string {
     const message: ToHost = { ...request, device: this.device, id: randomId() };
     this.#outbox.push({ message, tries: 1, sentAt: performance.now() });
     this.#room?.send(message);
+    return message.id;
   }
 
   #ping() {
@@ -476,11 +580,12 @@ class Session {
   }
 
   #clientLoop(now: number) {
-    if (this.link === 'ended') return;
+    // Na pozadí sa neozýva, aby hostiteľ vedel, že s ním tím nemá rátať.
+    if (this.link === 'ended' || this.#hiddenAt) return;
     // Hostiteľ sa ozýva každé 2,5 sekundy. Keď mlčí dlho, spojenie môže byť mŕtve, aj keď vyzerá otvorené.
     const silent = now - Math.max(this.#hostSeen, this.#connectedAt);
     if (this.#connected && silent > RECONNECT_EVERY) this.#reconnect();
-    if (now - this.#lastSent > (this.#hostSeen ? 4000 : 1500)) this.#ping();
+    if (now - this.#lastSent > (this.#hostSeen ? PING_EVERY : 1500)) this.#ping();
     // Kým hostiteľ akciu nepotvrdí, posiela sa znova.
     for (const item of this.#outbox) {
       if (now - item.sentAt < 1000) continue;
@@ -491,6 +596,7 @@ class Session {
     if (this.#outbox.some((x) => x.tries > 8)) {
       this.#outbox = this.#outbox.filter((x) => x.tries <= 8);
       this.pending = '';
+      this.#cast = null;
     }
     if (!this.#hostSeen) {
       if (now - this.#openedAt > 12_000) this.link = this.#connected || this.link === 'missing' ? 'missing' : 'lost';
@@ -515,6 +621,13 @@ class Session {
     this.lobby = message.lobby;
     this.online = message.online;
     this.view = message.view;
+    if (this.#cast && message.acks.includes(this.#cast.id)) this.#cast = null;
+    if (message.chat) {
+      this.hasChat = true;
+      this.chat = merge(this.chat, message.chat);
+      // Čo sa písalo pred príchodom, sa neoznamuje ako nové.
+      if (first) this.chatRead = this.chat.at(-1)?.n ?? 0;
+    }
     const plays = message.view?.players.some((p) => p.device === this.device);
     if (first) this.guest = !!message.view && !plays;
     else if (plays || !message.view) this.guest = false;

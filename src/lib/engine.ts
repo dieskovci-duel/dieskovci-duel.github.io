@@ -40,7 +40,7 @@ export const RULES = {
   rapidQuestions: 10,
   /** Čas tímu na 1. kolo. Tím s dyslektikom ho má viac. */
   rapidSeconds: 60,
-  rapidSecondsDyslexic: 90,
+  rapidSecondsDyslexic: 75,
   rapidPoints: 30,
   rapidBonus: 100,
   stakes: { 2: [20, 40, 60, 80, 100], 3: [20, 40, 60, 80, 100, 150, 200, 250, 300, 350] },
@@ -79,6 +79,9 @@ export type Action =
   | { type: 'answer'; option: number | null }
   | { type: 'next' };
 
+/** Rozhodnutie tímu. Keď hrá z viacerých zariadení, hlasuje oň. */
+export type Choice = Extract<Action, { type: 'pick' | 'stake' | 'answer' }>;
+
 interface BoardItem { cat: string; questions: Question[] }
 export interface Content { rapid: [Question[], Question[]]; board2: BoardItem[]; board3: BoardItem[] }
 export interface Change { side: Side; delta: number }
@@ -107,6 +110,8 @@ export interface Match {
   missed: number[];
   stake: number;
   stealing: boolean;
+  /** Potvrdené hlasy podľa zariadenia. Platia len v kroku, v ktorom padli. */
+  votes: Record<string, Choice>;
   changes: Change[];
   marks: [boolean[], boolean[]];
   scores: [number, number];
@@ -189,7 +194,7 @@ export function createMatch(id: string, players: Player[], content: Content, sta
     id, players, content, starter,
     round: 1, side: starter, turn: 0,
     phase: 'round', time: 0, limit: 0, clock: RULES.rapidSeconds, clockLimit: RULES.rapidSeconds, step: 0,
-    question: null, options: [], picked: null, missed: [], stake: 0, stealing: false, changes: [],
+    question: null, options: [], picked: null, missed: [], stake: 0, stealing: false, votes: {}, changes: [],
     marks: [[], []], scores: [0, 0], correct: [[0, 0, 0], [0, 0, 0]],
   };
   enter(m, 'round', RULES.time.round);
@@ -202,6 +207,7 @@ const turnsLeft = (m: Match) => board(m).some((b) => b.questions.length > 0);
 function enter(m: Match, phase: Phase, seconds: number) {
   m.phase = phase;
   m.time = m.limit = seconds;
+  m.votes = {};
   m.step += 1;
 }
 
@@ -318,33 +324,40 @@ function proceed(m: Match) {
   }
 }
 
+/** Dá sa akcia v tejto chvíli vykonať? */
+function valid(m: Match, action: Action): boolean {
+  switch (action.type) {
+    case 'next': return m.phase === 'round' || m.phase === 'rapidEnd' || m.phase === 'reveal';
+    case 'start': return m.phase === 'ready';
+    case 'pick': return m.phase === 'pick' && !!board(m)[action.cat]?.questions.length;
+    case 'stake': return m.phase === 'stake' && m.round !== 1 && (RULES.stakes[m.round] as readonly number[]).includes(action.value);
+    case 'answer':
+      if (m.phase !== 'rapid' && m.phase !== 'answer' && m.phase !== 'steal') return false;
+      return action.option === null || (action.option in m.options && !m.missed.includes(action.option));
+    default: return false;
+  }
+}
+
 /** Vykoná akciu hráča. Vráti false, ak v tejto chvíli nie je platná. */
 export function act(m: Match, action: Action, rng: Rng = Math.random): boolean {
+  if (!valid(m, action)) return false;
   switch (action.type) {
     case 'next':
-      if (m.phase !== 'round' && m.phase !== 'rapidEnd' && m.phase !== 'reveal') return false;
       proceed(m);
       return true;
     case 'start':
-      if (m.phase !== 'ready') return false;
       askRapid(m, rng);
       return true;
-    case 'pick': {
-      const item = board(m)[action.cat];
-      if (m.phase !== 'pick' || !item?.questions.length) return false;
-      show(m, item.questions.shift()!, rng);
+    case 'pick':
+      show(m, board(m)[action.cat].questions.shift()!, rng);
       enter(m, 'stake', RULES.time.stake);
       return true;
-    }
     case 'stake':
-      if (m.phase !== 'stake' || m.round === 1) return false;
-      if (!(RULES.stakes[m.round] as readonly number[]).includes(action.value)) return false;
       m.stake = action.value;
       enter(m, 'staked', RULES.time.staked);
       return true;
     case 'answer': {
       const { option } = action;
-      if (option !== null && (!(option in m.options) || m.missed.includes(option))) return false;
       if (m.phase === 'rapid') {
         m.picked = option;
         const right = isRight(m);
@@ -356,13 +369,31 @@ export function act(m: Match, action: Action, rng: Rng = Math.random): boolean {
         enter(m, 'rapidMark', RULES.time.rapidMark);
         return true;
       }
-      if (m.phase !== 'answer' && m.phase !== 'steal') return false;
       m.picked = option;
       if (option === null) settle(m);
       else enter(m, 'suspense', RULES.time.suspense);
       return true;
     }
   }
+}
+
+/** Zariadenia, z ktorých tím hrá. Ak je ich viac, o každom rozhodnutí hlasujú. */
+export const devicesOf = (players: readonly Player[], side: Side | null): string[] =>
+  [...new Set(players.filter((p) => p.side === side).map((p) => p.device))];
+
+const valueOf = (c: Choice) => (c.type === 'pick' ? c.cat : c.type === 'stake' ? c.value : c.option);
+export const sameChoice = (a: Choice, b: Choice) => a.type === b.type && valueOf(a) === valueOf(b);
+
+/** Zapíše hlas zariadenia, `null` ho stiahne. */
+export function vote(m: Match, device: string, choice: Choice | null) {
+  if (!choice) delete m.votes[device];
+  else if (valid(m, choice)) m.votes[device] = choice;
+}
+
+/** Ak sa všetky zariadenia v `needed` zhodli, ich voľbu vykoná. */
+export function tally(m: Match, needed: readonly string[], rng: Rng = Math.random): boolean {
+  const [first, ...rest] = needed.map((device) => m.votes[device]);
+  return !!first && rest.every((v) => v && sameChoice(v, first)) && act(m, first, rng);
 }
 
 /**
@@ -448,6 +479,8 @@ export interface View {
   answer: number | null;
   stake: number;
   stealing: boolean;
+  /** Hlasy tímu na rade. Súperovi sa ukazuje len ich počet. */
+  votes: Match['votes'];
   changes: Change[];
   marks: [boolean[], boolean[]];
   scores: [number, number];
@@ -472,7 +505,7 @@ export function viewOf(m: Match, paused = false): View {
     options: q ? m.options : [],
     picked: m.picked, missed: m.missed,
     answer: open && m.question ? m.options.indexOf(m.question.a) : null,
-    stake: m.stake, stealing: m.stealing, changes: m.changes,
+    stake: m.stake, stealing: m.stealing, votes: m.votes, changes: m.changes,
     marks: m.marks, scores: m.scores, correct: m.correct,
   };
 }

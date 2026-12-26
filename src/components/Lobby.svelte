@@ -3,6 +3,7 @@
   import gsap from 'gsap';
   import qrcode from 'qrcode-generator';
   import { MAX_TEAM, RULES, type Difficulty, type Format, type Side } from '../lib/engine.ts';
+  import ChatButton from './ChatButton.svelte';
   import { session } from '../lib/session.svelte.ts';
   import { TEAM } from '../lib/ui.ts';
 
@@ -75,6 +76,7 @@
   <header class="bar">
     <button class="quiet" onclick={() => session.leave()}>Odísť</button>
     <h1>Kto hrá?</h1>
+    <div class="talk"><ChatButton /></div>
   </header>
 
   <div class={['stage', { online: session.isOnline }]}>
@@ -162,6 +164,7 @@
 <style>
   main { --row: clamp(2.9rem, 7.4svh, 4rem); position: relative; min-height: 100%; display: grid; grid-template: auto minmax(max-content, 1fr) auto / minmax(0, 1fr); }
 
+  .talk { justify-self: end; }
   .stage {
     position: relative; width: min(80rem, 100%); margin: 0 auto; padding: clamp(1rem, 4svh, 2.5rem) clamp(1.25rem, 4vw, 3.5rem);
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: clamp(3.5rem, 11vw, 11rem);

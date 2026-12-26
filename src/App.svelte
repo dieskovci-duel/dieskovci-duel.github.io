@@ -5,6 +5,7 @@
   import Duel from './components/Duel.svelte';
   import Questions from './components/Questions.svelte';
   import Rules from './components/Rules.svelte';
+  import Chat from './components/Chat.svelte';
   import LinkStatus from './components/LinkStatus.svelte';
   import WhoAreYou from './components/WhoAreYou.svelte';
   import { session } from './lib/session.svelte.ts';
@@ -25,6 +26,7 @@
     <Lobby />
   {/if}
   {#if session.guest && session.view}<WhoAreYou players={session.view.players} />{/if}
+  {#if session.isOnline && session.hasChat}<Chat />{/if}
   <LinkStatus />
 {:else if screen === 'questions'}
   <Questions onback={() => (screen = 'home')} />

@@ -1,11 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import gsap from 'gsap';
+  import ChatButton from './ChatButton.svelte';
   import Clock from './Clock.svelte';
   import Intro from './Intro.svelte';
   import Result from './Result.svelte';
   import Score from './Score.svelte';
-  import { RULES, other, verdict, type Side, type View } from '../lib/engine.ts';
+  import { RULES, devicesOf, other, sameChoice, verdict, type Choice, type Side, type View } from '../lib/engine.ts';
   import { session } from '../lib/session.svelte.ts';
   import { play } from '../lib/sound.ts';
   import { save, saved } from '../lib/storage.svelte.ts';
@@ -30,6 +31,36 @@
     : view.phase === 'reveal' ? (view.changes.find((c) => c.delta > 0)?.side ?? null)
     : view.active ?? view.side,
   );
+  // ---------- hlasovanie ----------
+  // Tím na viacerých zariadeniach: každý voľbu označí a potvrdí. Odošle sa, keď sa zhodnú všetci pripojení.
+  const PASS: Choice = { type: 'answer', option: null };
+  const ballot = $derived(session.voting && (answering || ['pick', 'stake', 'rapidMark'].includes(view.phase)));
+  const step = $derived(`${view.id}:${view.step}`);
+  let mark = $state.raw<{ step: string; choice: Choice } | null>(null);
+  const cast = $derived(ballot && mine ? session.myVote : null);
+  const marked = $derived(ballot && mine && mark?.step === step ? mark.choice : cast);
+  const voters = $derived(ballot ? devicesOf(view.players, view.active).filter((d) => session.online.includes(d)).map((device) => {
+    const people = teams[view.active!].filter((p) => p.device === device).map((p) => p.name);
+    const me = device === session.device;
+    return { device, count: people.length, name: me ? (people.length > 1 ? 'Vy' : 'Ty') : people.join(', '), choice: me ? cast : view.votes[device] ?? null };
+  }) : []);
+  const missing = $derived(voters.filter((v) => !v.choice));
+  const total = (list: typeof voters) => list.reduce((sum, v) => sum + v.count, 0);
+  /** Kto z tímu hlasuje za danú voľbu. Súperovi sa to neukazuje. */
+  const backers = (choice: Choice) => (mine ? voters.filter((v) => v.choice && sameChoice(v.choice, choice)) : []);
+  const isMarked = (choice: Choice) => !!marked && sameChoice(marked, choice);
+
+  /** Prvé ťuknutie voľbu označí, druhé ju potvrdí. Kto hrá za tím sám, hlasovať nemusí. */
+  function choose(choice: Choice) {
+    if (!session.voting) return session.act(choice);
+    if (isMarked(choice)) return confirm();
+    mark = { step, choice };
+    if (cast) session.vote(null);
+  }
+  function confirm() {
+    if (marked && !cast) session.vote(marked);
+  }
+
   const retired = $derived(!!view.question && saved.retired.includes(view.question.id));
   const stakes = $derived(view.round === 1 ? [] : RULES.stakes[view.round]);
   const options = $derived(view.options.map((text, i) => ({
@@ -143,20 +174,33 @@
 
   function onkeydown(e: KeyboardEvent) {
     if (e.repeat || intro || view.paused || view.phase === 'done') return;
+    // Čo sa píše do chatu, hru neovláda.
+    if (e.target instanceof HTMLInputElement) return;
     // `code` je poloha klávesu, takže čísla fungujú aj na slovenskej klávesnici.
     const digit = /^(?:Digit|Numpad)([0-4])$/.exec(e.code);
     if (digit && answering && can) {
       const option = Number(digit[1]) - 1;
-      if (!view.missed.includes(option)) session.act({ type: 'answer', option: option < 0 ? null : option });
+      if (!view.missed.includes(option)) choose({ type: 'answer', option: option < 0 ? null : option });
     }
     if ((e.code === 'Space' || e.code === 'Enter') && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault();
+      if (ballot && can) return confirm();
       session.act(view.phase === 'ready' ? { type: 'start' } : { type: 'next' });
     }
   }
 </script>
 
 <svelte:window {onkeydown} onpointermove={(e) => { if (e.movementX || e.movementY) still = false; }} />
+
+{#snippet votes(choice: Choice, same = backers(choice))}
+  {#if same.length}
+    <!-- Na malom políčku je miesto len pre jedno meno. -->
+    <span class="votes">
+      {#if same.length > 1 && (choice.type !== 'answer' || choice.option === null)}<b>{total(same)} hlasy</b>
+      {:else}{#each same as v (v.device)}<b>{v.name}</b>{/each}{/if}
+    </span>
+  {/if}
+{/snippet}
 
 <main bind:this={root} class={{ still }} style="--seam: 50; --floor: {floor === 1 ? 'var(--p1)' : 'var(--p0)'}">
   <div class="halves" aria-hidden="true"><div class="half left"></div><div class="half right"></div></div>
@@ -189,6 +233,7 @@
           {/if}
         </div>
         {#if session.isOnline}<span class="code">Kód <b>{session.code}</b></span>{/if}
+        <div class="talk beside"><ChatButton /></div>
       </div>
     </header>
 
@@ -201,7 +246,7 @@
       {:else if view.phase === 'ready'}
         <div class="card enter">
           <h1>{names[view.side]}</h1>
-          <p>{RULES.rapidQuestions} otázok, {view.limit} sekúnd.{teams[view.side].length > 1 ? ' Odpovedáte spolu, platí prvá odpoveď.' : ''}</p>
+          <p>{RULES.rapidQuestions} otázok, {view.limit} sekúnd.{teams[view.side].length > 1 ? session.voting ? ' Odpoveď platí, až keď ju potvrdíte všetci.' : ' Odpovedáte spolu, platí prvá odpoveď.' : ''}</p>
           {#if mine}<button class="btn start" disabled={!can} onclick={() => session.act({ type: 'start' })}>Spustiť čas</button>{/if}
         </div>
       {:else if view.phase === 'rapidEnd'}
@@ -212,13 +257,14 @@
       {:else if view.phase === 'pick'}
         <div class="board">
           {#each view.board as item, i}
-            <button class="tile item" disabled={!can || !item.left} onclick={() => session.act({ type: 'pick', cat: i })}>
+            <button class={['tile', 'item', { marked: isMarked({ type: 'pick', cat: i }) }]} disabled={!can || !item.left} onclick={() => choose({ type: 'pick', cat: i })}>
               <span class={{ gone: !item.left }}>{item.cat}</span>
               {#if view.round === 2}
                 <span class="left" aria-label="Zostáva otázok: {item.left}">
                   {#each [0, 1] as n}<i class={{ used: n >= item.left }}></i>{/each}
                 </span>
               {/if}
+              {@render votes({ type: 'pick', cat: i })}
             </button>
           {/each}
         </div>
@@ -226,7 +272,7 @@
         <h1 class="category enter">{view.cat}</h1>
         <div class={['stakes', { many: stakes.length > 5 }]}>
           {#each stakes as value}
-            <button class={['tile', 'stake', 'item', { chosen: view.phase === 'staked' && value === view.stake, lost: view.phase === 'staked' && value !== view.stake }]} disabled={!can || view.phase !== 'stake'} onclick={() => session.act({ type: 'stake', value })}>{value}</button>
+            <button class={['tile', 'stake', 'item', { chosen: view.phase === 'staked' && value === view.stake, lost: view.phase === 'staked' && value !== view.stake, marked: isMarked({ type: 'stake', value }) }]} disabled={!can || view.phase !== 'stake'} onclick={() => choose({ type: 'stake', value })}>{value}{@render votes({ type: 'stake', value })}</button>
           {/each}
         </div>
       {:else if view.question}
@@ -239,11 +285,12 @@
         <div class="options">
           {#each options as option, i}
             <button
-              class={['option', 'item', { missed: option.missed, right: option.right, picked: option.picked, faded: option.faded }]}
+              class={['option', 'item', { missed: option.missed, right: option.right, picked: option.picked, faded: option.faded, marked: isMarked({ type: 'answer', option: i }) }]}
               disabled={!answering || !can || option.missed}
-              onclick={() => session.act({ type: 'answer', option: i })}
+              onclick={() => choose({ type: 'answer', option: i })}
             >
               <kbd>{option.right ? '✓' : option.missed ? '✕' : i + 1}</kbd><span>{option.text}</span>
+              {@render votes({ type: 'answer', option: i })}
             </button>
           {/each}
         </div>
@@ -262,7 +309,22 @@
         {/if}
         {#if status}<p class="status" aria-live="polite">{status}</p>{/if}
         {#if view.running || view.phase === 'rapidMark'}<Clock {view} />{/if}
-        {#if (answering || view.phase === 'rapidMark') && mine}
+        {#if ballot && mine}
+          <div class="ballot">
+            {#if answering || view.phase === 'rapidMark'}
+              <button class={['quiet', { marked: isMarked(PASS) }]} disabled={!can || !answering} onclick={() => choose(PASS)}>
+                {view.phase === 'steal' ? 'Neriskujem' : 'Neviem'}{@render votes(PASS)}
+              </button>
+            {/if}
+            {#if cast}
+              <p class="wait" aria-live="polite">{missing.length ? `Čaká sa na: ${missing.map((v) => v.name).join(', ')}` : 'Hlasy sa líšia'}</p>
+            {:else}
+              <button class="btn" disabled={!can || !marked || !answering && view.phase === 'rapidMark'} onclick={confirm}>Potvrdiť hlas</button>
+            {/if}
+          </div>
+        {:else if ballot}
+          <p class="count">Hlasy: {total(voters) - total(missing)} z {total(voters)}</p>
+        {:else if (answering || view.phase === 'rapidMark') && mine}
           <button class="quiet" disabled={!can || !answering} onclick={() => session.act({ type: 'answer', option: null })}>
             {view.phase === 'steal' ? `Neriskujem (stávka ${points(view.stake)})` : 'Neviem'}
           </button>
@@ -275,6 +337,7 @@
           </div>
         {/if}
       </div>
+      <div class="talk corner"><ChatButton /></div>
     </footer>
   {/if}
 
@@ -320,13 +383,16 @@
   .members span { white-space: nowrap; padding: 0.05em 0.55em; border-radius: 6px; background: var(--studio); font-size: clamp(0.9rem, 2.2svh, 1.15rem); font-weight: 600; }
   .members .on { background: var(--cream); color: var(--studio); font-weight: 800; }
   .members .away { opacity: 0.5; text-decoration: line-through; }
-  .progress { grid-column: 2; grid-row: 1; display: grid; justify-items: center; background: var(--studio); border-radius: 10px; padding: 0.5rem 1.1rem 0; }
+  .progress { position: relative; grid-column: 2; grid-row: 1; display: grid; justify-items: center; background: var(--studio); border-radius: 10px; padding: 0.5rem 1.1rem 0; }
   .progress strong { font: 850 clamp(1.5rem, 3.6svh, 2.4rem) / 1 var(--display); }
   .progress span { font-weight: 650; font-variant-numeric: tabular-nums; }
   .row { display: flex; align-items: baseline; gap: 0.7rem; }
   .progress .quiet { font-size: 0.95rem; }
   .progress .code { padding-bottom: 0.4rem; color: var(--muted); font-size: 0.95rem; font-weight: 500; line-height: 1.1; white-space: nowrap; }
   .code b { color: var(--cream); font-weight: 750; letter-spacing: 0.04em; user-select: all; -webkit-user-select: all; }
+  /* Chat je vedľa kola, na mobile na výšku v rohu spodného panela. */
+  .beside { position: absolute; top: 0; left: calc(100% + 0.6rem); }
+  .corner { display: none; position: absolute; top: 0.4rem; right: 0.4rem; }
   .rejoin strong { display: block; font: 900 3.25rem/1.1 var(--display); letter-spacing: 0.05em; user-select: all; -webkit-user-select: all; }
 
   section { align-self: center; width: min(76rem, 100%); margin: 0 auto; padding: 1.25rem 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(0.6rem, 1.6svh, 1.1rem); }
@@ -378,6 +444,26 @@
   @keyframes hold { to { transform: scale(1.025); } }
   @keyframes land { from { transform: scale(0.94); } }
 
+  /* Hlasy sedia na hornom okraji voľby, takže rozloženie nemenia. */
+  .tile, .option { position: relative; }
+  .marked:is(.tile, .option):not(:disabled) { border-color: var(--cream); background: var(--panel); }
+  .votes { position: absolute; top: 0; right: 0.5rem; max-width: calc(100% - 1rem); translate: 0 -50%; display: flex; gap: 0.25rem; }
+  .votes b {
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0.05em 0.5em; border-radius: 6px;
+    background: var(--cream); color: var(--studio); font: 750 0.9rem/1.4 var(--text); animation: vote 0.3s cubic-bezier(0.3, 1.8, 0.5, 1);
+  }
+  .stake .votes { inset-inline: 0; max-width: none; justify-content: center; }
+  .stake .votes b { padding-inline: 0.35em; }
+  @keyframes vote { from { transform: scale(0.4); opacity: 0; } }
+  .ballot { display: flex; justify-content: center; align-items: center; gap: 0.5rem 1.5rem; min-height: 2.75rem; max-width: 100%; }
+  .ballot .btn { flex: none; padding: 0.35em 1.1em; min-height: 2.75rem; }
+  .ballot .btn:disabled { background: var(--line); color: var(--muted); transform: none; }
+  .ballot .quiet { display: flex; align-items: center; gap: 0.5rem; min-width: 5.5rem; white-space: nowrap; padding: 0.45em 0.8em; border-radius: 10px; }
+  .ballot .votes { position: static; max-width: none; min-width: 0; translate: none; }
+  .ballot .marked { outline: 3px solid var(--cream); outline-offset: -3px; background: var(--panel); text-decoration: none; }
+  .wait { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .count { color: var(--muted); font-weight: 650; }
+
   /* Dotykový displej drží :hover až do ďalšieho ťuknutia, preto platí len pre myš. */
   @media (hover: hover) {
     main:not(.still) :is(.tile, .option):not(:disabled):hover { background: var(--panel); }
@@ -388,7 +474,7 @@
   footer:not(:has(.middle > *)) { display: none; }
   .middle { width: min(34rem, 100%); display: grid; justify-items: center; align-content: center; gap: 0.5rem; padding: 0.9rem 1.25rem; min-height: clamp(8.5rem, 22svh, 13rem); text-align: center; background: var(--studio); border-radius: 14px 14px 0 0; }
   .middle .quiet { padding-block: 0.25em; }
-  .status { font: 800 clamp(1.5rem, 4.2svh, 2.75rem) / 1 var(--display); }
+  .status { font: 800 clamp(1.5rem, 4.2svh, 2.75rem) / 1 var(--display); text-wrap: balance; }
   .actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4rem 1.2rem; }
   .pips { display: flex; gap: 0.35rem; }
   .pips i { width: 1.1rem; height: 0.5rem; border-radius: 3px; background: var(--line); }
@@ -414,6 +500,14 @@
     /* Na úzkom displeji stačí názov tímu. */
     .members { display: none; }
   }
+  @media (max-width: 640px) and (min-height: 521px) {
+    .beside { display: none; }
+    .corner { display: block; }
+    /* Bez hodín je text v strede panela vedľa chatu, dlhý sa radšej zalomí. */
+    .status:not(:has(~ :global(.clock))) { padding-inline: 1.9rem; }
+    footer:not(:has(.middle > *)):has(:global(.chat-button)) { display: grid; }
+    footer:not(:has(.middle > *)) .middle { visibility: hidden; }
+  }
   @media (max-width: 640px) and (max-height: 780px) {
     main { padding-top: 0.75rem; }
     section { padding: 0.4rem 0; gap: 0.45rem; }
@@ -433,6 +527,7 @@
     .question h1 { font-size: 1.45rem; }
     .option { min-height: 2.75rem; }
     .middle { min-height: 6.5rem; padding-block: 0.4rem; gap: 0.2rem; }
+    .ballot, .ballot .btn { min-height: 2.4rem; }
   }
   @media (max-height: 520px) {
     main { padding-top: 0.5rem; }

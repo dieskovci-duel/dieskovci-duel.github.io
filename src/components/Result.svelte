@@ -4,6 +4,7 @@
   import confetti from 'canvas-confetti';
   import { play } from '../lib/sound.ts';
   import { verdict, type View } from '../lib/engine.ts';
+  import ChatButton from './ChatButton.svelte';
   import { session } from '../lib/session.svelte.ts';
   import { points } from '../lib/ui.ts';
 
@@ -48,6 +49,7 @@
       <p>Odvetu spustí hostiteľ.</p>
     {/if}
     <button class="quiet" onclick={() => session.leave()}>Odísť</button>
+    <ChatButton />
   </div>
   {#if error}<p role="alert">{error}</p>{/if}
 </div>

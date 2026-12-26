@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { Player, Side } from './engine.ts';
+import { CHAT_LENGTH, append, canRead, merge, news, spoken, type Note } from './chat.ts';
+
+const p = (name: string, side: Side, device: string): Player => ({ id: name, name, side, device, dyslexic: false });
+const players = [p('Ema', 0, 'a'), p('Jan', 0, 'b'), p('Zora', 1, 'c'), p('Ivo', 1, 'c')];
+const say = (chat: Note[], device: string, text: string, to: Side | null = null) => append(chat, spoken(players, device, text, to, 'Hostiteľ')!);
+
+test('chat: tímovú správu vidí len tím, ostatné všetci', () => {
+  const [all, team] = say(say([], 'a', 'Ahoj'), 'a', 'Dajme B', 0);
+  assert.deepEqual(['a', 'b', 'c', 'tv'].map((d) => canRead(all, players, d)), [true, true, true, true]);
+  assert.deepEqual(['a', 'b', 'c', 'tv'].map((d) => canRead(team, players, d)), [true, true, false, false]);
+  assert.equal(spoken(players, 'c', 'Pozor', 0, ''), null, 'do cudzieho tímu sa písať nedá');
+});
+
+test('chat: text sa očistí a prázdny sa nepošle', () => {
+  assert.equal(spoken(players, 'a', '  \n ', null, ''), null);
+  assert.equal(spoken(players, 'a', undefined, null, ''), null);
+  assert.equal(spoken(players, 'a', ' a \n b ', null, '')!.text, 'a b');
+  assert.equal(spoken(players, 'a', 'x'.repeat(500), null, '')!.text.length, CHAT_LENGTH);
+  assert.equal(spoken(players, 'c', 'Áno', null, '')!.name, 'Zora a Ivo');
+  assert.equal(spoken(players, 'tv', 'Áno', null, 'Hostiteľ')!.name, 'Hostiteľ');
+});
+
+test('chat: oznamy o odpojení sú len o hráčoch', () => {
+  assert.equal(news(players, 'b', 'away')!.text, 'Jan je mimo hry');
+  assert.equal(news(players, 'c', 'back')!.text, 'Zora a Ivo sú späť');
+  assert.equal(news(players, 'tv', 'left'), null);
+});
+
+test('chat: opakovaný obraz správy nezdvojí a po reštarte hostiteľa začne odznova', () => {
+  const host = say(say(say([], 'a', '1'), 'b', '2'), 'c', '3');
+  const mine = merge([], host.slice(0, 2));
+  assert.equal(merge(mine, host.slice(0, 2)), mine);
+  assert.deepEqual(merge(mine, host.slice(1)).map((x) => x.text), ['1', '2', '3']);
+  assert.deepEqual(merge(host, say([], 'a', 'nová')).map((x) => x.text), ['nová']);
+});

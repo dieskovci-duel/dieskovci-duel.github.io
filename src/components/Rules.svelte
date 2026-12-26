@@ -22,7 +22,8 @@
   <h1>Pravidlá</h1>
 </header>
 <main>
-  <p class="lead">Hrajú dva tímy, v každom jeden až štyria hráči. V tíme odpovedajú všetci spolu a platí prvá odpoveď. Kto začne, určí žreb.</p>
+  <p class="lead">Hrajú dva tímy, v každom jeden až štyria hráči. Kto začne, určí žreb.</p>
+  <p class="lead">Pri jednej obrazovke sa tím dohodne nahlas. Keď hráte každý na svojom mobile, o kategórii, stávke aj odpovedi hlasujete: ťukni na svoju voľbu a potvrď ju. Odošle sa, až keď sa zhodnú všetci hráči tímu. Ak sa nezhodnete do konca času, je to ako bez odpovede.</p>
 
   <section>
     <div class="row">
@@ -98,6 +99,7 @@
 <style>
   main { max-width: 76rem; margin: 0 auto; padding: clamp(1.25rem, 4svh, 2.5rem) clamp(1.25rem, 4vw, 3rem) 4rem; }
   .lead { max-width: 44rem; font-size: clamp(1.15rem, 1.7vw, 1.4rem); text-wrap: pretty; }
+  .lead + .lead { margin-top: 0.75rem; }
   section { margin-top: clamp(3rem, 9svh, 6rem); display: grid; gap: clamp(2rem, 5svh, 3.5rem); }
   .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: 1.25rem clamp(2rem, 5vw, 5rem); }
   .text { display: grid; gap: 0.75rem; }

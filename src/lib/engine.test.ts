@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  FAMILY, RULES, act, createMatch, drawContent, tick, verdict, viewOf,
-  type Format, type Match, type Player, type Question, type Side,
+  FAMILY, RULES, act, createMatch, devicesOf, drawContent, tally, tick, verdict, viewOf, vote,
+  type Choice, type Format, type Match, type Player, type Question, type Side,
 } from './engine.ts';
 
 const load = (file: string): Question[] => JSON.parse(readFileSync(new URL(`../data/${file}`, import.meta.url), 'utf8'));
@@ -66,7 +66,7 @@ test('1. kolo: po minúte sa končí a vyhodnotenie čas nespotrebúva', () => {
   assert.deepEqual(m.scores, [30, 0]);
 });
 
-test('1. kolo: tím s dyslektikom má 90 sekúnd', () => {
+test('1. kolo: tím s dyslektikom má 75 sekúnd', () => {
   const time = (flags: boolean[]) => {
     const m = make([flags.length, 1]);
     flags.forEach((dyslexic, i) => (m.players[i].dyslexic = dyslexic));
@@ -74,15 +74,15 @@ test('1. kolo: tím s dyslektikom má 90 sekúnd', () => {
     assert.equal(viewOf(m).limit, m.clock);
     return m.clock;
   };
-  assert.equal(time([true]), 90);
+  assert.equal(time([true]), 75);
   assert.equal(time([false]), 60);
-  assert.equal(time([false, true]), 90);
+  assert.equal(time([false, true]), 75);
   assert.equal(time([false, false, false]), 60);
 
   const m = make();
   m.players[0].dyslexic = true;
   next(m); act(m, { type: 'start' });
-  tick(m, 89);
+  tick(m, 74);
   assert.equal(m.phase, 'rapid');
   tick(m, 1);
   assert.equal(m.phase, 'rapidEnd');
@@ -279,4 +279,56 @@ test('súbory s otázkami sú v poriadku', () => {
     assert.equal(new Set([q.a, ...q.wrong]).size, 4, q.id);
     assert.ok([1, 2, 3].includes(q.level) && q.q.trim() && q.cat, q.id);
   }
+});
+
+test('hlasovanie: odošle sa, až keď sa zhodnú všetci potrební', () => {
+  const m = make([2, 1]);
+  toRound(m, 2); next(m);
+  const [a, b] = devicesOf(m.players, 0);
+  const first: Choice = { type: 'pick', cat: 0 };
+  vote(m, a, first);
+  assert.equal(tally(m, [a, b]), false);
+  vote(m, b, { type: 'pick', cat: 1 });
+  assert.equal(tally(m, [a, b]), false);
+  assert.equal(m.phase, 'pick');
+  vote(m, b, { ...first });
+  assert.equal(tally(m, [a, b]), true);
+  assert.equal(m.phase, 'stake');
+  assert.deepEqual(m.votes, {}, 'nový krok začína bez hlasov');
+});
+
+test('hlasovanie: hlas sa dá stiahnuť a neplatná voľba sa neráta', () => {
+  const m = make([2, 1]);
+  toRound(m, 2); next(m);
+  const [a, b] = devicesOf(m.players, 0);
+  vote(m, a, { type: 'pick', cat: 0 });
+  vote(m, a, null);
+  vote(m, b, { type: 'pick', cat: 0 });
+  assert.equal(tally(m, [a, b]), false);
+  vote(m, a, { type: 'pick', cat: 99 });
+  vote(m, a, { type: 'stake', value: 40 });
+  assert.equal(m.votes[a], undefined);
+  assert.equal(tally(m, []), false, 'bez pripojených sa nerozhoduje');
+  assert.equal(tally(m, [b]), true, 'na odpojeného sa nečaká');
+});
+
+test('hlasovanie: „neviem“ je tiež hlas a nezhoda do konca času je ako bez odpovede', () => {
+  const m = make([2, 1]);
+  toRound(m, 2); next(m);
+  const [a, b] = devicesOf(m.players, 0);
+  act(m, { type: 'pick', cat: 0 });
+  stake(m, 40);
+  vote(m, a, { type: 'answer', option: null });
+  vote(m, b, { type: 'answer', option: good(m) });
+  assert.equal(tally(m, [a, b]), false);
+  tick(m, RULES.time.answer);
+  assert.equal(m.phase, 'steal');
+  assert.deepEqual(m.scores, [-40, 0]);
+});
+
+test('hlasovanie: hráči na jednom zariadení majú spolu jeden hlas', () => {
+  const m = make([3, 1]);
+  m.players[1].device = m.players[0].device;
+  assert.deepEqual(devicesOf(m.players, 0), ['d00', 'd02']);
+  assert.deepEqual(devicesOf(m.players, null), []);
 });
