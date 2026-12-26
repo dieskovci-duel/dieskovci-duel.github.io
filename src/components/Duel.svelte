@@ -233,7 +233,7 @@
           {/if}
         </div>
         {#if session.isOnline}<span class="code">Kód <b>{session.code}</b></span>{/if}
-        <div class="talk beside"><ChatButton /></div>
+        <div class="beside"><ChatButton /></div>
       </div>
     </header>
 
@@ -337,7 +337,7 @@
           </div>
         {/if}
       </div>
-      <div class="talk corner"><ChatButton /></div>
+      {#if session.isOnline}<div class="corner"><ChatButton /></div>{/if}
     </footer>
   {/if}
 
@@ -390,9 +390,9 @@
   .progress .quiet { font-size: 0.95rem; }
   .progress .code { padding-bottom: 0.4rem; color: var(--muted); font-size: 0.95rem; font-weight: 500; line-height: 1.1; white-space: nowrap; }
   .code b { color: var(--cream); font-weight: 750; letter-spacing: 0.04em; user-select: all; -webkit-user-select: all; }
-  /* Chat je vedľa kola, na mobile na výšku v rohu spodného panela. */
-  .beside { position: absolute; top: 0; left: calc(100% + 0.6rem); }
-  .corner { display: none; position: absolute; top: 0.4rem; right: 0.4rem; }
+  /* Chat je vpravo dole, na mobile naležato tam nie je miesto, preto je vedľa kola. */
+  .beside { display: none; position: absolute; top: 0; left: calc(100% + 0.6rem); }
+  .corner { position: absolute; right: 0; bottom: 1rem; }
   .rejoin strong { display: block; font: 900 3.25rem/1.1 var(--display); letter-spacing: 0.05em; user-select: all; -webkit-user-select: all; }
 
   section { align-self: center; width: min(76rem, 100%); margin: 0 auto; padding: 1.25rem 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(0.6rem, 1.6svh, 1.1rem); }
@@ -471,7 +471,8 @@
 
   footer { display: grid; justify-items: center; }
   /* Keď spodný panel nemá čo ukázať, nie je tam vôbec. */
-  footer:not(:has(.middle > *)) { display: none; }
+  footer:not(:has(.middle > *)) .middle { visibility: hidden; }
+  footer:not(:has(.middle > *)):not(:has(.corner)) { display: none; }
   .middle { width: min(34rem, 100%); display: grid; justify-items: center; align-content: center; gap: 0.5rem; padding: 0.9rem 1.25rem; min-height: clamp(8.5rem, 22svh, 13rem); text-align: center; background: var(--studio); border-radius: 14px 14px 0 0; }
   .middle .quiet { padding-block: 0.25em; }
   .status { font: 800 clamp(1.5rem, 4.2svh, 2.75rem) / 1 var(--display); text-wrap: balance; }
@@ -481,6 +482,17 @@
   .pips .good { background: var(--right); }
   .pips .bad { background: var(--p0); height: 0.2rem; align-self: center; }
 
+  /* Nízke okno prehliadača na notebooku. */
+  @media (min-width: 641px) and (min-height: 521px) and (max-height: 700px) {
+    main { padding-top: 0.75rem; }
+    section { padding: 0.6rem 0; }
+    .question { min-height: 7rem; padding-block: 0.7rem 0.9rem; gap: 0.35rem; }
+    .middle { padding-block: 0.6rem; }
+  }
+  /* Vedľa otvoreného chatu je hra užšia. */
+  @media (min-width: 1180px) and (min-height: 521px) {
+    :global(.chat-open) .question h1 { font-size: clamp(1.9rem, min(3.7vw, 7svh), 4.6rem); }
+  }
   @media (max-width: 640px) {
     header { gap: 0.6rem; }
     .player :global(.score) { font-size: clamp(2rem, 11.5vw, 3rem); }
@@ -501,12 +513,9 @@
     .members { display: none; }
   }
   @media (max-width: 640px) and (min-height: 521px) {
-    .beside { display: none; }
-    .corner { display: block; }
+    .corner { top: 0.4rem; right: 0.4rem; bottom: auto; }
     /* Bez hodín je text v strede panela vedľa chatu, dlhý sa radšej zalomí. */
     .status:not(:has(~ :global(.clock))) { padding-inline: 1.9rem; }
-    footer:not(:has(.middle > *)):has(:global(.chat-button)) { display: grid; }
-    footer:not(:has(.middle > *)) .middle { visibility: hidden; }
   }
   @media (max-width: 640px) and (max-height: 780px) {
     main { padding-top: 0.75rem; }
@@ -530,6 +539,9 @@
     .ballot, .ballot .btn { min-height: 2.4rem; }
   }
   @media (max-height: 520px) {
+    .beside { display: block; }
+    .corner { display: none; }
+    footer:not(:has(.middle > *)) { display: none; }
     main { padding-top: 0.5rem; }
     .progress { grid-template-columns: auto auto; align-items: baseline; gap: 0 0.8rem; padding-top: 0.3rem; }
     /* Naležato je málo výšky: kolo a poradie hore, pauza a kód pod nimi. */

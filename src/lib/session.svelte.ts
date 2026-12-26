@@ -62,8 +62,10 @@ class Session {
 
   chat = $state.raw<Note[]>([]);
   chatOpen = $state(false);
-  /** Číslo poslednej prečítanej správy. */
-  chatRead = $state(0);
+  /** Číslo poslednej prečítanej správy v každom rozhovore. */
+  chatRead = $state.raw<Record<string, number>>({});
+  /** Číslo poslednej správy spred príchodu do hry. */
+  chatStart = 0;
   /** Hostiteľ so staršou verziou chat nepozná. */
   hasChat = $state(false);
 
@@ -144,7 +146,7 @@ class Session {
     // Zápas uložený staršou verziou hlasy nemá.
     if (this.#match) this.#match.votes ??= {};
     this.chat = resume.chat ?? [];
-    this.chatRead = this.chat.at(-1)?.n ?? 0;
+    this.#skipChat();
     // Kým sa ostatní ozvú, ráta sa s nimi, aby za tím nerozhodol jediný hlas.
     for (const p of this.lobby.players) if (p.device !== this.device) this.#seen.set(p.device, performance.now());
     // Po obnovení stránky hra počká, kým ju hostiteľ znova spustí.
@@ -228,7 +230,8 @@ class Session {
     this.#gone.clear();
     this.chat = [];
     this.chatOpen = false;
-    this.chatRead = 0;
+    this.chatRead = {};
+    this.chatStart = 0;
     this.hasChat = mode === 'host';
     this.guest = false;
     this.device = randomId();
@@ -316,6 +319,12 @@ class Session {
   say(text: string, to: Side | null) {
     if (this.mode === 'client') this.#request({ t: 'say', text, to });
     else this.#hear(this.device, text, to);
+  }
+
+  /** Doterajšie správy neohlási ako nové. */
+  #skipChat() {
+    const n = (this.chatStart = this.chat.at(-1)?.n ?? 0);
+    this.chatRead = { null: n, 0: n, 1: n };
   }
 
   #hear(device: string, text: unknown, to: unknown) {
@@ -626,7 +635,7 @@ class Session {
       this.hasChat = true;
       this.chat = merge(this.chat, message.chat);
       // Čo sa písalo pred príchodom, sa neoznamuje ako nové.
-      if (first) this.chatRead = this.chat.at(-1)?.n ?? 0;
+      if (first) this.#skipChat();
     }
     const plays = message.view?.players.some((p) => p.device === this.device);
     if (first) this.guest = !!message.view && !plays;

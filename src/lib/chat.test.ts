@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Player, Side } from './engine.ts';
-import { CHAT_LENGTH, append, canRead, merge, news, spoken, type Note } from './chat.ts';
+import { CHAT_LENGTH, append, channelsOf, inChannel, merge, news, spoken, unread, type Note } from './chat.ts';
 
 const p = (name: string, side: Side, device: string): Player => ({ id: name, name, side, device, dyslexic: false });
 const players = [p('Ema', 0, 'a'), p('Jan', 0, 'b'), p('Zora', 1, 'c'), p('Ivo', 1, 'c')];
@@ -9,9 +9,19 @@ const say = (chat: Note[], device: string, text: string, to: Side | null = null)
 
 test('chat: tímovú správu vidí len tím, ostatné všetci', () => {
   const [all, team] = say(say([], 'a', 'Ahoj'), 'a', 'Dajme B', 0);
-  assert.deepEqual(['a', 'b', 'c', 'tv'].map((d) => canRead(all, players, d)), [true, true, true, true]);
-  assert.deepEqual(['a', 'b', 'c', 'tv'].map((d) => canRead(team, players, d)), [true, true, false, false]);
+  const sees = (note: Note) => ['a', 'b', 'c', 'tv'].map((d) => channelsOf(players, d).some((c) => inChannel(note, c)));
+  assert.deepEqual(sees(all), [true, true, true, true]);
+  assert.deepEqual(sees(team), [true, true, false, false]);
   assert.equal(spoken(players, 'c', 'Pozor', 0, ''), null, 'do cudzieho tímu sa písať nedá');
+});
+
+test('chat: neprečítané sa rátajú zvlášť pre tím a pre všetkých', () => {
+  let chat = say(say(say([], 'a', 'Ahoj'), 'a', 'Dajme B', 0), 'a', 'Určite', 0);
+  chat = append(chat, news(players, 'c', 'away')!);
+  assert.equal(unread(chat, null, 'b', {}), 1);
+  assert.equal(unread(chat, 0, 'b', {}), 2);
+  assert.equal(unread(chat, 0, 'b', { 0: 2 }), 1);
+  assert.equal(unread(chat, 0, 'a', {}), 0, 'vlastné správy nie sú nové');
 });
 
 test('chat: text sa očistí a prázdny sa nepošle', () => {

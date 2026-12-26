@@ -91,6 +91,10 @@ button:disabled { cursor: default; }
 }
 .quiet:hover { text-decoration-color: currentColor; }
 
+/* Na počítači sa hra otvorenému chatu uhne, inde ju chat zakryje. */
+:root { --chat-width: min(23rem, 100vw); }
+@media (min-width: 1180px) and (min-height: 521px) { .chat-open main { margin-right: var(--chat-width); } }
+
 /* Horná lišta menu: návrat vľavo, nadpis v strede. */
 .bar {
   position: sticky; top: 0; z-index: 5;

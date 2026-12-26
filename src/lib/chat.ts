@@ -33,9 +33,18 @@ const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).jo
 /** Tímy, za ktoré zariadenie hrá. */
 export const sidesOf = (players: readonly Player[], device: string): Side[] => [...new Set(on(players, device).map((p) => p.side))];
 
-/** Tímovú správu vidí len tím a jej autor. */
-export const canRead = (note: Note, players: readonly Player[], device: string) =>
-  note.to === null || note.device === device || sidesOf(players, device).includes(note.to);
+/** Rozhovor tímu, `null` je spoločný pre všetkých. */
+export type Channel = Side | null;
+
+/** Rozhovory, do ktorých zariadenie vidí. */
+export const channelsOf = (players: readonly Player[], device: string): Channel[] => [null, ...sidesOf(players, device)];
+
+/** Oznamy hry patria do každého rozhovoru. */
+export const inChannel = (note: Note, channel: Channel) => note.kind === 'info' || note.to === channel;
+
+/** Počet neprečítaných správ. `read` drží číslo poslednej prečítanej v každom rozhovore. */
+export const unread = (chat: readonly Note[], channel: Channel, device: string, read: Record<string, number>) =>
+  chat.filter((x) => x.kind === 'say' && x.to === channel && x.device !== device && x.n > (read[`${channel}`] ?? 0)).length;
 
 export function append(chat: readonly Note[], note: Omit<Note, 'n'>): Note[] {
   return [...chat, { ...note, n: (chat.at(-1)?.n ?? 0) + 1 }].slice(-CHAT_KEPT);
