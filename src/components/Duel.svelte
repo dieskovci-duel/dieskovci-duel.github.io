@@ -180,12 +180,15 @@
       {/each}
       <div class="progress">
         <strong>{ROUNDS[view.round].name}</strong>
-        {#if view.round > 1}<span>{Math.min(view.turn + 1, view.turns)} / {view.turns}</span>{/if}
-        {#if session.isHost}
-          <button class="quiet" onclick={() => session.setPaused(true)}>Pauza</button>
-        {:else}
-          <button class="quiet" onclick={() => session.leave()}>Odísť</button>
-        {/if}
+        <div class="row">
+          {#if view.round > 1}<span class="turn">{Math.min(view.turn + 1, view.turns)} / {view.turns}</span>{/if}
+          {#if session.isHost}
+            <button class="quiet" onclick={() => session.setPaused(true)}>Pauza</button>
+          {:else}
+            <button class="quiet" onclick={() => session.leave()}>Odísť</button>
+          {/if}
+        </div>
+        {#if session.isOnline}<span class="code">Kód <b>{session.code}</b></span>{/if}
       </div>
     </header>
 
@@ -281,6 +284,7 @@
     <div class="veil" role="alertdialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="box">
         <h2 id="pause-title">Pauza</h2>
+        {#if session.isOnline}<p class="rejoin">Kto sa odpojil, vráti sa kódom <strong>{session.code}</strong></p>{/if}
         {#if session.isHost}
           <div class="actions">
             <!-- svelte-ignore a11y_autofocus -->
@@ -319,7 +323,11 @@
   .progress { grid-column: 2; grid-row: 1; display: grid; justify-items: center; background: var(--studio); border-radius: 10px; padding: 0.5rem 1.1rem 0; }
   .progress strong { font: 850 clamp(1.5rem, 3.6svh, 2.4rem) / 1 var(--display); }
   .progress span { font-weight: 650; font-variant-numeric: tabular-nums; }
+  .row { display: flex; align-items: baseline; gap: 0.7rem; }
   .progress .quiet { font-size: 0.95rem; }
+  .progress .code { padding-bottom: 0.4rem; color: var(--muted); font-size: 0.95rem; font-weight: 500; line-height: 1.1; white-space: nowrap; }
+  .code b { color: var(--cream); font-weight: 750; letter-spacing: 0.04em; user-select: all; -webkit-user-select: all; }
+  .rejoin strong { display: block; font: 900 3.25rem/1.1 var(--display); letter-spacing: 0.05em; user-select: all; -webkit-user-select: all; }
 
   section { align-self: center; width: min(76rem, 100%); margin: 0 auto; padding: 1.25rem 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(0.6rem, 1.6svh, 1.1rem); }
   .hidden { visibility: hidden; }
@@ -429,7 +437,11 @@
   @media (max-height: 520px) {
     main { padding-top: 0.5rem; }
     .progress { grid-template-columns: auto auto; align-items: baseline; gap: 0 0.8rem; padding-top: 0.3rem; }
-    .progress .quiet { grid-column: 1 / -1; padding: 0.1em; }
+    /* Naležato je málo výšky: kolo a poradie hore, pauza a kód pod nimi. */
+    .row { display: contents; }
+    .progress .quiet { padding: 0.1em; }
+    .progress .code { padding-bottom: 0; }
+    .progress:not(:has(.code)) .quiet, .progress:not(:has(.turn)) strong { grid-column: 1 / -1; }
     .player :global(.score) { font-size: 2.2rem; }
     .members { margin-top: 0.15rem; }
     .members span { font-size: 0.8rem; }

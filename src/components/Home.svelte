@@ -9,6 +9,11 @@
   let { onquestions, onrules }: { onquestions: () => void; onrules: () => void } = $props();
   let root: HTMLElement;
   let code = $state('');
+  // Poslednú hru, z ktorej zariadenie odišlo, stačí potvrdiť.
+  $effect(() => {
+    if (session.back) code = session.back.code;
+  });
+  const returning = $derived(!!session.back && code === session.back.code);
   let error = $state('');
 
   onMount(() => {
@@ -53,10 +58,10 @@
     <h2 id="mode-online">Každý na svojom mobile</h2>
     <p>Ostatní sa pripoja kódom alebo QR kódom.</p>
     <button class="btn big" onclick={() => session.host()}>Vytvoriť hru</button>
-    <form onsubmit={join}>
-      <input bind:value={code} oninput={() => { code = cleanCode(code); error = ''; }} aria-label="Kód hry" placeholder="Kód hry"
+    <form class={{ returning }} onsubmit={join}>
+      <input bind:value={code} oninput={() => { code = cleanCode(code); error = ''; }} aria-label="Kód hry" placeholder="Kód hry" onfocus={(e) => e.currentTarget.select()}
         autocomplete="off" autocapitalize="characters" spellcheck="false" />
-      <button type="submit">Pripojiť sa</button>
+      <button type="submit">{returning ? 'Vrátiť sa do hry' : 'Pripojiť sa'}</button>
     </form>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
   </section>
@@ -94,10 +99,12 @@
   /* Pole a tlačidlo tvoria jeden celok. */
   form { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-top: 0.75rem; background: var(--studio); border: 2px solid var(--c); border-radius: 10px; }
   form:focus-within { border-color: var(--cream); }
+  .returning { border-color: var(--cream); }
   input { min-width: 0; min-height: 3rem; background: none; border: 0; outline: 0; padding: 0 0.9rem; font-weight: 750; letter-spacing: 0.1em; }
   input::placeholder { letter-spacing: 0; font-weight: 500; color: var(--muted); }
   form button { border: 0; background: none; padding: 0 1.1rem; font-weight: 750; border-radius: 8px; }
   form button:hover { background: var(--panel); }
+  .returning button, .returning button:hover { background: var(--cream); color: var(--studio); }
   .error { margin: 0.5rem 0 0; font-weight: 650; }
 
   nav { grid-area: nav; position: relative; display: flex; justify-content: center; gap: clamp(0.5rem, 4vw, 3rem); background: var(--studio); padding: 0.35rem 1rem max(0.35rem, env(safe-area-inset-bottom)); }

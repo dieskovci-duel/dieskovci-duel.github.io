@@ -12,7 +12,9 @@ export interface Lobby { players: Player[]; difficulty: Difficulty; format: Form
 type LobbyOp =
   | { op: 'add'; id: string; name: string; side: Side; dyslexic: boolean }
   | { op: 'dyslexic'; id: string; value: boolean }
-  | { op: 'remove'; id: string };
+  | { op: 'remove'; id: string }
+  /** Hráč sa vrátil z iného zariadenia a hlási sa k svojmu menu. */
+  | { op: 'claim'; id: string };
 type Request = { t: 'lobby'; op: LobbyOp } | { t: 'act'; match: string; step: number; action: Action } | { t: 'ping' } | { t: 'bye' };
 type ToHost = Request & { device: string; id: string };
 type ToClients =
@@ -20,9 +22,15 @@ type ToClients =
   | { t: 'end' };
 
 const RESUME = 'duel:room';
+/** Posledná online hra. Prežije aj zatvorenie aplikácie, aby sa do nej dalo vrátiť. */
+const LAST = 'duel:last';
+const LAST_VALID = 6 * 3600_000;
 const HEARTBEAT = 2500;
 const OFFLINE_AFTER = 13_000;
 const HOST_LOST_AFTER = 9000;
+const RECONNECT_EVERY = 8000;
+/** Po takom dlhom zhasnutí displeja sa spojeniu už neverí. */
+const SLEPT = 4000;
 
 interface Resume { role: 'local' | 'host' | 'client'; code: string; device: string; lobby?: Lobby; match?: Match | null }
 
@@ -40,6 +48,10 @@ class Session {
   /** Krok, na ktorý už toto zariadenie odpovedalo a čaká na potvrdenie. */
   pending = $state('');
   device = randomId();
+  /** Hra, z ktorej toto zariadenie odišlo a môže sa do nej vrátiť. */
+  back = $state.raw<Resume | null>(null);
+  /** Pripojil sa uprostred duelu a ešte nepovedal, za koho hrá. */
+  guest = $state(false);
 
   #match: Match | null = null;
   #paused = false;
@@ -55,6 +67,10 @@ class Session {
   #acks: string[] = [];
   #hostSeen = 0;
   #openedAt = 0;
+  #connectedAt = 0;
+  #hiddenAt = 0;
+  /** Uvoľní zámok, ktorý ostatným kartám hovorí, že táto hra je otvorená. */
+  #release = () => {};
   #outbox: { message: ToHost; tries: number; sentAt: number }[] = [];
   #lock: WakeLockSentinel | null = null;
 
@@ -99,8 +115,14 @@ class Session {
   }
 
   join(code: string, resume?: Resume) {
+    code = cleanCode(code);
+    // Do vlastnej hry sa vráti ako predtým, hostiteľ aj s celým zápasom.
+    if (!resume && this.back?.code === code) {
+      if (this.back.role === 'host') return this.host(this.back);
+      resume = this.back;
+    }
     this.#reset('client');
-    this.code = cleanCode(code);
+    this.code = code;
     if (resume) this.device = resume.device;
     this.#connect('client');
     this.#remember();
@@ -119,16 +141,33 @@ class Session {
       else this.join(resume.code, resume);
       return true;
     }
-    if (fromLink.length === CODE_LENGTH) {
-      this.join(fromLink);
-      return true;
-    }
+    void this.#findBack().then(() => {
+      if (this.mode === 'none' && fromLink.length === CODE_LENGTH) this.join(fromLink);
+    });
     return false;
+  }
+
+  /** Nájde poslednú hru, ak ju práve nemá otvorenú iná karta. */
+  async #findBack() {
+    try {
+      const last: (Resume & { at: number }) | null = JSON.parse(localStorage.getItem(LAST) ?? 'null');
+      if (!last || Date.now() - last.at > LAST_VALID) return;
+      const locks = await navigator.locks?.query();
+      if (!locks?.held?.some((lock) => lock.name === `duel:${last.code}`)) this.back = last;
+    } catch { /* bez návratu sa dá pripojiť kódom */ }
+  }
+
+  /** Drží zámok na hru, kým je v tejto karte otvorená. */
+  #hold() {
+    this.#release();
+    const closed = new Promise<void>((resolve) => (this.#release = resolve));
+    void navigator.locks?.request(`duel:${this.code}`, { ifAvailable: true }, () => closed);
   }
 
   leave() {
     if (this.mode === 'host') this.#room?.send({ t: 'end' } satisfies ToClients);
     if (this.mode === 'client') this.#room?.send({ t: 'bye', device: this.device, id: randomId() } satisfies ToHost);
+    if (this.isOnline) this.back = this.#snapshot();
     try { sessionStorage.removeItem(RESUME); } catch { /* nič na zmazanie */ }
     history.replaceState(null, '', location.pathname + location.search);
     this.#reset('none');
@@ -136,6 +175,7 @@ class Session {
 
   #reset(mode: Session['mode']) {
     clearInterval(this.#timer);
+    this.#release();
     this.#room?.close();
     this.#room = null;
     this.#connected = false;
@@ -146,6 +186,7 @@ class Session {
     this.link = 'connecting';
     this.online = [];
     this.pending = '';
+    this.guest = false;
     this.device = randomId();
     this.#match = null;
     this.#paused = false;
@@ -161,7 +202,15 @@ class Session {
     void this.keepAwake();
   }
 
+  /** Zahodí spojenie, ktoré mohlo potichu zomrieť, a otvorí nové. */
+  #reconnect() {
+    if (this.mode === 'host' || this.mode === 'client') this.#connect(this.mode);
+  }
+
   #connect(role: 'host' | 'client') {
+    if (!this.#room) this.#hold();
+    this.#room?.close();
+    this.#connected = false;
     const room = new Room();
     this.#room = room;
     room.open(
@@ -173,6 +222,7 @@ class Session {
       },
       (connected) => {
         if (this.#room !== room) return;
+        if (connected && !this.#connected) this.#connectedAt = performance.now();
         this.#connected = connected;
         if (role === 'host') {
           this.link = connected ? 'online' : 'lost';
@@ -200,7 +250,19 @@ class Session {
   wake() {
     if (this.mode === 'none') return;
     void this.keepAwake();
-    if (this.mode === 'client') this.#ping();
+    if (this.#hiddenAt && performance.now() - this.#hiddenAt > SLEPT) this.#reconnect();
+    else if (this.mode === 'client') this.#ping();
+    this.#hiddenAt = 0;
+  }
+
+  /** Aplikácia ide na pozadie alebo zhasol displej. */
+  sleep() {
+    this.#hiddenAt = performance.now();
+  }
+
+  /** Zariadenie je znova na internete. */
+  network() {
+    this.#reconnect();
   }
 
   // ---------- hala ----------
@@ -212,6 +274,11 @@ class Session {
 
   setDyslexic(id: string, value: boolean) {
     this.#lobbyOp({ op: 'dyslexic', id, value });
+  }
+
+  /** Prevezme hráča, ktorého zariadenie sa odpojilo. */
+  claim(id: string) {
+    this.#lobbyOp({ op: 'claim', id });
   }
 
   removePlayer(id: string) {
@@ -231,6 +298,14 @@ class Session {
   }
 
   #applyLobby(op: LobbyOp, device: string) {
+    if (op.op === 'claim') {
+      // Zápas má vlastnú kópiu hráčov, zmeniť treba obe.
+      for (const p of [...this.lobby.players, ...(this.#match?.players ?? [])]) {
+        if (p.id === op.id && !this.online.includes(p.device)) p.device = device;
+      }
+      this.#publish();
+      return;
+    }
     if (this.#match) return;
     const { players } = this.lobby;
     if (op.op === 'add') {
@@ -351,12 +426,19 @@ class Session {
     } satisfies ToClients);
   }
 
-  #remember() {
+  #snapshot(): Resume {
     const base = { code: this.code, device: this.device };
-    const data: Resume = this.mode === 'client'
+    return this.mode === 'client'
       ? { role: 'client', ...base }
       : { role: this.mode === 'host' ? 'host' : 'local', ...base, lobby: $state.snapshot(this.lobby), match: this.#match };
-    try { sessionStorage.setItem(RESUME, JSON.stringify(data)); } catch { /* bez obnovenia sa hrá ďalej */ }
+  }
+
+  #remember() {
+    const data = this.#snapshot();
+    try {
+      sessionStorage.setItem(RESUME, JSON.stringify(data));
+      if (this.isOnline) localStorage.setItem(LAST, JSON.stringify({ ...data, at: Date.now() }));
+    } catch { /* bez obnovenia sa hrá ďalej */ }
   }
 
   #fromClient(message: ToHost) {
@@ -395,6 +477,9 @@ class Session {
 
   #clientLoop(now: number) {
     if (this.link === 'ended') return;
+    // Hostiteľ sa ozýva každé 2,5 sekundy. Keď mlčí dlho, spojenie môže byť mŕtve, aj keď vyzerá otvorené.
+    const silent = now - Math.max(this.#hostSeen, this.#connectedAt);
+    if (this.#connected && silent > RECONNECT_EVERY) this.#reconnect();
     if (now - this.#lastSent > (this.#hostSeen ? 4000 : 1500)) this.#ping();
     // Kým hostiteľ akciu nepotvrdí, posiela sa znova.
     for (const item of this.#outbox) {
@@ -408,7 +493,7 @@ class Session {
       this.pending = '';
     }
     if (!this.#hostSeen) {
-      if (now - this.#openedAt > 12_000) this.link = this.#connected ? 'missing' : 'lost';
+      if (now - this.#openedAt > 12_000) this.link = this.#connected || this.link === 'missing' ? 'missing' : 'lost';
     } else this.link = now - this.#hostSeen > HOST_LOST_AFTER ? 'lost' : 'online';
   }
 
@@ -419,14 +504,20 @@ class Session {
       return;
     }
     if (message.t !== 's') return;
+    const first = !this.#epoch;
     if (message.epoch < this.#epoch || (message.epoch === this.#epoch && message.seq <= this.#seq)) return;
     this.#epoch = message.epoch;
     this.#seq = message.seq;
     this.#hostSeen = this.receivedAt = performance.now();
+    // Hostiteľ hru zatvoril a vrátil sa do nej.
+    if (this.link === 'ended') this.#remember();
     this.link = 'online';
     this.lobby = message.lobby;
     this.online = message.online;
     this.view = message.view;
+    const plays = message.view?.players.some((p) => p.device === this.device);
+    if (first) this.guest = !!message.view && !plays;
+    else if (plays || !message.view) this.guest = false;
     this.#outbox = this.#outbox.filter((x) => !message.acks.includes(x.message.id));
   }
 }

@@ -41,6 +41,13 @@ export async function secrets(code: string) {
   };
 }
 
+/** Odvodenie je pomalé, pri obnove spojenia sa použije to isté. */
+const derived = new Map<string, ReturnType<typeof secrets>>();
+function secretsFor(code: string) {
+  if (!derived.has(code)) derived.set(code, secrets(code));
+  return derived.get(code)!;
+}
+
 export class Room {
   #clients: MqttClient[] = [];
   #seen = new Set<string>();
@@ -49,14 +56,14 @@ export class Room {
   #closed = false;
 
   async open(code: string, role: 'host' | 'client', onmessage: (message: any) => void, onlink: (connected: boolean) => void) {
-    const [{ default: mqtt }, { channel, seal, open }] = await Promise.all([import('mqtt'), secrets(code)]);
+    const [{ default: mqtt }, { channel, seal, open }] = await Promise.all([import('mqtt'), secretsFor(code)]);
     if (this.#closed) return;
     const inbox = `duel-kviz/${channel}/${role === 'host' ? 'h' : 'c'}`;
     this.#out = `duel-kviz/${channel}/${role === 'host' ? 'c' : 'h'}`;
     this.#seal = seal;
 
     this.#clients = RELAYS.map((url) => {
-      const client = mqtt.connect(url, { clientId: `duel_${randomId(14)}`, reconnectPeriod: 2500, connectTimeout: 8000, keepalive: 30 });
+      const client = mqtt.connect(url, { clientId: `duel_${randomId(14)}`, reconnectPeriod: 2500, connectTimeout: 8000, keepalive: 10 });
       const report = () => onlink(this.#clients.some((c) => c.connected));
       client.on('connect', () => client.subscribe(inbox, (error) => { if (!error) report(); }));
       client.on('close', report);

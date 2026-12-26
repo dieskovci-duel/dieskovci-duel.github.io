@@ -6,6 +6,7 @@
   import Questions from './components/Questions.svelte';
   import Rules from './components/Rules.svelte';
   import LinkStatus from './components/LinkStatus.svelte';
+  import WhoAreYou from './components/WhoAreYou.svelte';
   import { session } from './lib/session.svelte.ts';
 
   registerSW({ immediate: true });
@@ -14,8 +15,8 @@
   session.restore();
 </script>
 
-<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && session.wake()} />
-<svelte:window onhashchange={() => session.mode === 'none' && session.restore()} />
+<svelte:document onvisibilitychange={() => (document.visibilityState === 'visible' ? session.wake() : session.sleep())} />
+<svelte:window ononline={() => session.network()} onhashchange={() => session.mode === 'none' && session.restore()} />
 
 {#if session.mode !== 'none'}
   {#if session.view}
@@ -23,6 +24,7 @@
   {:else}
     <Lobby />
   {/if}
+  {#if session.guest && session.view}<WhoAreYou players={session.view.players} />{/if}
   <LinkStatus />
 {:else if screen === 'questions'}
   <Questions onback={() => (screen = 'home')} />
