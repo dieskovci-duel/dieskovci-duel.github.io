@@ -339,7 +339,7 @@ class Session {
     // Kópia, lebo zápas sa mení na mieste.
     this.view = m && structuredClone(viewOf(m, this.#paused));
     this.receivedAt = now;
-    if (m?.question && m.phase !== 'stake' && !saved.used.includes(m.question.id)) {
+    if (m?.question && m.phase !== 'stake' && m.phase !== 'staked' && !saved.used.includes(m.question.id)) {
       saved.used.push(m.question.id);
       save();
     }

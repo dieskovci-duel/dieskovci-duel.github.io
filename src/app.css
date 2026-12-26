@@ -78,7 +78,7 @@ button:disabled { cursor: default; }
   font-weight: 750;
   transition: transform 0.15s;
 }
-.btn:hover { transform: translateY(-2px); }
+@media (hover: hover) { .btn:hover { transform: translateY(-2px); } }
 .btn:active { transform: translateY(1px); }
 .quiet {
   border: 0;
@@ -98,7 +98,7 @@ button:disabled { cursor: default; }
   padding: max(0.4rem, env(safe-area-inset-top)) clamp(0.75rem, 3vw, 2rem) 0.4rem;
   background: var(--studio);
 }
-.bar h1 { grid-column: 2; font: 850 clamp(1.8rem, 5vh, 2.75rem) / 1.1 var(--display); }
+.bar h1 { grid-column: 2; font: 850 clamp(1.8rem, 5svh, 2.75rem) / 1.1 var(--display); }
 .bar .quiet { justify-self: start; }
 
 /* Menu na úzkom displeji: švík leží vodorovne, oranžová polovica je hore a modrá (.lower) dole. */

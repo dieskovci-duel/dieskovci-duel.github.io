@@ -18,5 +18,5 @@
 <span class="score" bind:this={el}>{points(counter.shown)}</span>
 
 <style>
-  .score { display: inline-block; font: 900 clamp(3rem, 8vh, 6rem) / 0.85 var(--display); font-variant-numeric: tabular-nums; }
+  .score { display: inline-block; font: 900 clamp(3rem, 8svh, 6rem) / 0.85 var(--display); font-variant-numeric: tabular-nums; }
 </style>

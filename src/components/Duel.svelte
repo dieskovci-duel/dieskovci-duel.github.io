@@ -49,11 +49,14 @@
     const you = mine && session.isOnline;
     switch (view.phase) {
       case 'ready': return `Na rade: ${who}`;
-      case 'rapidMark': return view.changes.length ? 'Správne' : 'Nesprávne';
+      case 'rapid':
+      case 'answer': return you ? (many ? 'Hádate vy' : 'Hádaš ty') : `${many ? 'Hádajú' : 'Háda'} ${who}`;
+      case 'rapidMark': return `${who}: ${view.changes.length ? 'správne' : 'nesprávne'}`;
       case 'pick': return view.round === 3
         ? (you ? `${many ? 'Vyberte' : 'Vyber'} súperovi` : `${who} ${many ? 'vyberajú' : 'vyberá'} súperovi`)
         : (you ? `${many ? 'Vyberte' : 'Vyber'} si kategóriu` : `${who} ${many ? 'vyberajú' : 'vyberá'} kategóriu`);
       case 'stake': return you ? `Koľko ${many ? 'stavíte' : 'stavíš'}?` : `${who} ${many ? 'určujú' : 'určuje'} stávku`;
+      case 'staked': return `${who} ${many ? 'dávajú' : 'dáva'} do hry ${view.stake} bodov`;
       case 'steal': return you ? (many ? 'Risknete to?' : 'Riskneš to?') : `${many ? 'Risknú' : 'Riskne'} to ${who}?`;
       case 'suspense': return 'Je to správne?';
       case 'reveal': return view.changes.map((c) => `${names[c.side]} ${signed(c.delta)}`).join(' · ');
@@ -70,7 +73,8 @@
 
   // Nástup otázky, tabule a stávok.
   const scene = $derived(
-    view.question ? `q${view.question.id}` : ['pick', 'stake', 'round', 'ready', 'rapidEnd'].includes(view.phase) ? `${view.phase}${view.round}${view.turn}${view.side}` : '',
+    view.question ? `q${view.question.id}` : view.phase === 'staked' ? `stake${view.round}${view.turn}${view.side}`
+    : ['pick', 'stake', 'round', 'ready', 'rapidEnd'].includes(view.phase) ? `${view.phase}${view.round}${view.turn}${view.side}` : '',
   );
   $effect(() => {
     if (!scene || intro || reducedMotion()) return;
@@ -78,6 +82,28 @@
     const ctx = gsap.context(() => {
       if (root.querySelector('.enter')) gsap.from('.enter', { y: fast ? 16 : 40, opacity: 0, duration: fast ? 0.2 : 0.45, ease: 'power3.out', clearProps: 'transform,opacity' });
       if (root.querySelector('.item')) gsap.from('.item', { y: fast ? 14 : 40, opacity: 0, duration: fast ? 0.2 : 0.4, stagger: fast ? 0.02 : 0.05, delay: fast ? 0 : 0.15, ease: 'back.out(1.5)', clearProps: 'transform,opacity' });
+    }, root);
+    return () => ctx.revert();
+  });
+
+  // Vybraná stávka vyletí do stredu a ostatné zmiznú, aby ju videli všetci.
+  $effect(() => {
+    if (view.phase !== 'staked' || reducedMotion()) return;
+    const ctx = gsap.context(() => {
+      gsap.killTweensOf('.item');
+      gsap.set('.item', { clearProps: 'transform,opacity' });
+      const area = root.querySelector('.stakes')!.getBoundingClientRect();
+      const tile = root.querySelector('.chosen')!.getBoundingClientRect();
+      const scale = Math.min(1.8, (area.width * 0.6) / tile.width);
+      gsap.timeline()
+        .to('.stake:not(.chosen)', { opacity: 0, scale: 0.6, duration: 0.3 })
+        .to('.chosen', {
+          x: area.x + area.width / 2 - tile.x - tile.width / 2,
+          // Zväčšená kartička rastie nadol, nech nezakryje názov kategórie.
+          y: area.y + Math.max(area.height, tile.height * scale) / 2 - tile.y - tile.height / 2,
+          scale, duration: 0.6, ease: 'back.out(1.8)',
+        }, 0.1)
+        .to('.chosen', { rotation: 3, duration: 0.08, repeat: 3, yoyo: true, ease: 'sine.inOut' }, 0.75);
     }, root);
     return () => ctx.revert();
   });
@@ -93,12 +119,19 @@
       if (phase === 'round') play('question');
       else if (phase === 'ready' || phase === 'pick') play(view.active === 1 ? 'turn1' : 'turn0');
       else if (phase === 'stake') play('choose');
+      else if (phase === 'staked') play('bet');
       else if (phase === 'answer') play('question');
       else if (phase === 'steal') play('steal');
       else if (phase === 'suspense') play('lock');
       else if (phase === 'reveal' || phase === 'rapidMark') play(view.changes.some((c) => c.delta > 0) ? 'right' : 'wrong');
       if (['ready', 'pick', 'stake', 'answer', 'steal'].includes(phase) && mine && session.isOnline) navigator.vibrate?.(120);
     });
+  });
+
+  // Po výmene obrazu ostane kurzor na mieste. Kým sa nepohne, nič nezvýrazňuje.
+  let still = $state(false);
+  $effect(() => {
+    if (scene) still = true;
   });
 
   function retire() {
@@ -123,9 +156,9 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} onpointermove={(e) => { if (e.movementX || e.movementY) still = false; }} />
 
-<main bind:this={root} style="--seam: 50; --floor: {floor === 1 ? 'var(--p1)' : 'var(--p0)'}">
+<main bind:this={root} class={{ still }} style="--seam: 50; --floor: {floor === 1 ? 'var(--p1)' : 'var(--p0)'}">
   <div class="halves" aria-hidden="true"><div class="half left"></div><div class="half right"></div></div>
 
   {#if view.phase === 'done'}
@@ -134,7 +167,7 @@
     <header>
       {#each [0, 1] as const as side}
         <div class={['player', { second: side === 1 }]}>
-          <span class="who">{names[side]}</span>
+          <span class={['who', { on: view.active === side }]}>{names[side]}</span>
           <Score value={view.scores[side]} />
           {#if teams[side].length > 1}
             <span class="members">
@@ -186,11 +219,11 @@
             </button>
           {/each}
         </div>
-      {:else if view.phase === 'stake'}
+      {:else if view.phase === 'stake' || view.phase === 'staked'}
         <h1 class="category enter">{view.cat}</h1>
         <div class={['stakes', { many: stakes.length > 5 }]}>
           {#each stakes as value}
-            <button class="tile stake item" disabled={!can} onclick={() => session.act({ type: 'stake', value })}>{value}</button>
+            <button class={['tile', 'stake', 'item', { chosen: view.phase === 'staked' && value === view.stake, lost: view.phase === 'staked' && value !== view.stake }]} disabled={!can || view.phase !== 'stake'} onclick={() => session.act({ type: 'stake', value })}>{value}</button>
           {/each}
         </div>
       {:else if view.question}
@@ -198,6 +231,8 @@
           {#if view.round > 1}<span class="tag">{view.question.cat}, stávka {view.stake}</span>{/if}
           <h1>{view.question.q}</h1>
         </div>
+        <!-- Nová otázka dostane nové tlačidlá, inak by na nich doznievala predošlá odpoveď. -->
+        {#key view.question.id}
         <div class="options">
           {#each options as option, i}
             <button
@@ -209,6 +244,7 @@
             </button>
           {/each}
         </div>
+        {/key}
       {/if}
     </section>
 
@@ -223,8 +259,8 @@
         {/if}
         {#if status}<p class="status" aria-live="polite">{status}</p>{/if}
         {#if view.running || view.phase === 'rapidMark'}<Clock {view} />{/if}
-        {#if answering && mine}
-          <button class="quiet" disabled={!can} onclick={() => session.act({ type: 'answer', option: null })}>
+        {#if (answering || view.phase === 'rapidMark') && mine}
+          <button class="quiet" disabled={!can || !answering} onclick={() => session.act({ type: 'answer', option: null })}>
             {view.phase === 'steal' ? `Neriskujem (stávka ${points(view.stake)})` : 'Neviem'}
           </button>
         {:else if session.isHost && ['round', 'rapidEnd', 'reveal'].includes(view.phase)}
@@ -271,54 +307,58 @@
   header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 1rem; }
   .player { grid-column: 1; grid-row: 1; display: grid; justify-items: start; min-width: 0; }
   .player.second { grid-column: 3; justify-items: end; text-align: right; }
-  .who { font-weight: 700; font-size: clamp(1.1rem, 2.6vh, 1.75rem); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who { font-weight: 700; font-size: clamp(1.1rem, 2.6svh, 1.75rem); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Kto má slovo, je vyznačený stále, aj keď sa text dole mení. */
+  .who { padding: 0.05em 0.45em 0.1em; margin: 0 -0.45em 0.15em; border-radius: 8px; transition: background-color 0.25s, color 0.25s; }
+  .who.on { margin-inline: 0; background: var(--cream); color: var(--studio); }
   .members { display: flex; flex-wrap: wrap; gap: 0.25rem 0.4rem; margin-top: 0.5rem; }
   .second .members { justify-content: flex-end; }
-  .members span { white-space: nowrap; padding: 0.05em 0.55em; border-radius: 6px; background: var(--studio); font-size: clamp(0.9rem, 2.2vh, 1.15rem); font-weight: 600; }
+  .members span { white-space: nowrap; padding: 0.05em 0.55em; border-radius: 6px; background: var(--studio); font-size: clamp(0.9rem, 2.2svh, 1.15rem); font-weight: 600; }
   .members .on { background: var(--cream); color: var(--studio); font-weight: 800; }
   .members .away { opacity: 0.5; text-decoration: line-through; }
   .progress { grid-column: 2; grid-row: 1; display: grid; justify-items: center; background: var(--studio); border-radius: 10px; padding: 0.5rem 1.1rem 0; }
-  .progress strong { font: 850 clamp(1.5rem, 3.6vh, 2.4rem) / 1 var(--display); }
+  .progress strong { font: 850 clamp(1.5rem, 3.6svh, 2.4rem) / 1 var(--display); }
   .progress span { font-weight: 650; font-variant-numeric: tabular-nums; }
   .progress .quiet { font-size: 0.95rem; }
 
-  section { align-self: center; width: min(76rem, 100%); margin: 0 auto; padding: 1.25rem 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(0.6rem, 1.6vh, 1.1rem); }
+  section { align-self: center; width: min(76rem, 100%); margin: 0 auto; padding: 1.25rem 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(0.6rem, 1.6svh, 1.1rem); }
   .hidden { visibility: hidden; }
 
-  .card { justify-self: center; width: min(46rem, 100%); display: grid; justify-items: center; gap: 1rem; padding: clamp(1.25rem, 4vh, 2.5rem); background: var(--studio); border-radius: 14px; text-align: center; }
-  .card h1 { font: 900 clamp(3.25rem, 14vh, 8rem) / 0.9 var(--display); overflow-wrap: anywhere; }
-  .card p { font-size: clamp(1.1rem, 2.8vh, 1.6rem); text-wrap: balance; }
-  .start { font: 850 clamp(1.6rem, 4vh, 2.4rem) / 1 var(--display); }
+  .card { justify-self: center; width: min(46rem, 100%); display: grid; justify-items: center; gap: 1rem; padding: clamp(1.25rem, 4svh, 2.5rem); background: var(--studio); border-radius: 14px; text-align: center; }
+  .card h1 { font: 900 clamp(3.25rem, 14svh, 8rem) / 0.9 var(--display); overflow-wrap: anywhere; }
+  .card p { font-size: clamp(1.1rem, 2.8svh, 1.6rem); text-wrap: balance; }
+  .start { font: 850 clamp(1.6rem, 4svh, 2.4rem) / 1 var(--display); }
 
   .tile {
     border: 3px solid transparent; border-radius: 14px; background: var(--studio);
     transition: background-color 0.2s, border-color 0.2s, opacity 0.2s;
   }
   .tile:not(:disabled) { border-color: var(--floor); }
-  .tile:not(:disabled):hover { background: var(--panel); }
   .board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(0.5rem, 1.4vw, 1rem); }
-  .board .tile { display: grid; grid-template-columns: minmax(0, 100%); place-content: center; justify-items: center; text-align: center; overflow-wrap: anywhere; gap: 0.6rem; min-height: clamp(5rem, 19vh, 10rem); padding: 0.4rem; font: 800 clamp(1.3rem, min(2.7vw, 4.6vh), 2.5rem) / 1 var(--display); }
+  .board .tile { display: grid; grid-template-columns: minmax(0, 100%); place-content: center; justify-items: center; text-align: center; overflow-wrap: anywhere; gap: 0.6rem; min-height: clamp(5rem, 19svh, 10rem); padding: 0.4rem; font: 800 clamp(1.3rem, min(2.7vw, 4.6svh), 2.5rem) / 1 var(--display); }
   .gone { opacity: 0.35; text-decoration: line-through; }
   .left { display: flex; gap: 0.35rem; }
   .left i { width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--cream); }
   .left .used { background: var(--line); }
-  .category { justify-self: center; padding: 0.15em 0.5em 0.2em; background: var(--studio); border-radius: 14px; font: 900 clamp(2.75rem, min(13vh, 15vw), 7.5rem) / 0.95 var(--display); text-align: center; overflow-wrap: anywhere; }
+  .category { justify-self: center; padding: 0.15em 0.5em 0.2em; background: var(--studio); border-radius: 14px; font: 900 clamp(2.75rem, min(13svh, 15vw), 7.5rem) / 0.95 var(--display); text-align: center; overflow-wrap: anywhere; }
   .stakes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(0.5rem, 1.4vw, 1rem); }
-  .stake { min-height: clamp(4rem, 15vh, 8rem); font: 900 clamp(1.8rem, 7vh, 4rem) / 1 var(--display); }
+  .stake { min-height: clamp(4rem, 15svh, 8rem); font: 900 clamp(1.8rem, 7svh, 4rem) / 1 var(--display); }
 
-  .question { display: grid; place-content: center; justify-items: center; gap: 0.6rem; min-height: clamp(8rem, 26vh, 15rem); padding: 1rem 1.75rem 1.2rem; background: var(--studio); border-radius: 14px; text-align: center; }
-  .question h1 { font: 800 clamp(1.9rem, min(5vw, 7.6vh), 4.6rem) / 1.04 var(--display); text-wrap: balance; }
-  .tag { font-weight: 650; font-size: clamp(1rem, 2.4vh, 1.4rem); color: var(--muted); }
-  .options { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(0.6rem, 1.6vh, 1.1rem); }
+  .stake.lost { opacity: 0.3; }
+  .stake.chosen { position: relative; z-index: 1; border-color: var(--floor); background: var(--cream); color: var(--studio); }
+
+  .question { display: grid; place-content: center; justify-items: center; gap: 0.6rem; min-height: clamp(8rem, 26svh, 15rem); padding: 1rem 1.75rem 1.2rem; background: var(--studio); border-radius: 14px; text-align: center; }
+  .question h1 { font: 800 clamp(1.9rem, min(5vw, 7.6svh), 4.6rem) / 1.04 var(--display); text-wrap: balance; }
+  .tag { font-weight: 650; font-size: clamp(1rem, 2.4svh, 1.4rem); color: var(--muted); }
+  .options { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(0.6rem, 1.6svh, 1.1rem); }
   .option {
     display: flex; align-items: center; gap: 0.8em; text-align: left;
-    min-height: clamp(3.5rem, 10vh, 6.5rem); padding: 0.4em 1em;
+    min-height: clamp(3.5rem, 10svh, 6.5rem); padding: 0.4em 1em;
     background: var(--studio); border: 3px solid transparent; border-radius: 14px;
-    font-size: clamp(1.15rem, 3.2vh, 2rem); font-weight: 650; line-height: 1.15;
+    font-size: clamp(1.15rem, 3.2svh, 2rem); font-weight: 650; line-height: 1.15;
     transition: background-color 0.25s, border-color 0.25s, opacity 0.25s;
   }
   .option:not(:disabled) { border-color: var(--floor); }
-  .option:not(:disabled):hover { background: var(--panel); }
   .option kbd { flex: none; width: 1.1em; font: 850 1.25em/1 var(--display); color: var(--muted); }
   .option.picked { background: var(--cream); color: var(--studio); animation: hold 0.42s ease-in-out infinite alternate; }
   .option.picked kbd { color: inherit; }
@@ -330,10 +370,17 @@
   @keyframes hold { to { transform: scale(1.025); } }
   @keyframes land { from { transform: scale(0.94); } }
 
+  /* Dotykový displej drží :hover až do ďalšieho ťuknutia, preto platí len pre myš. */
+  @media (hover: hover) {
+    main:not(.still) :is(.tile, .option):not(:disabled):hover { background: var(--panel); }
+  }
+
   footer { display: grid; justify-items: center; }
-  .middle { width: min(34rem, 100%); display: grid; justify-items: center; align-content: center; gap: 0.5rem; padding: 0.9rem 1.25rem; min-height: clamp(8.5rem, 22vh, 13rem); text-align: center; background: var(--studio); border-radius: 14px 14px 0 0; }
+  /* Keď spodný panel nemá čo ukázať, nie je tam vôbec. */
+  footer:not(:has(.middle > *)) { display: none; }
+  .middle { width: min(34rem, 100%); display: grid; justify-items: center; align-content: center; gap: 0.5rem; padding: 0.9rem 1.25rem; min-height: clamp(8.5rem, 22svh, 13rem); text-align: center; background: var(--studio); border-radius: 14px 14px 0 0; }
   .middle .quiet { padding-block: 0.25em; }
-  .status { font: 800 clamp(1.5rem, 4.2vh, 2.75rem) / 1 var(--display); }
+  .status { font: 800 clamp(1.5rem, 4.2svh, 2.75rem) / 1 var(--display); }
   .actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.4rem 1.2rem; }
   .pips { display: flex; gap: 0.35rem; }
   .pips i { width: 1.1rem; height: 0.5rem; border-radius: 3px; background: var(--line); }
@@ -352,23 +399,32 @@
     .question { min-height: 7.5rem; padding: 0.75rem 1rem 0.9rem; }
     .question h1 { font-size: 1.9rem; }
     .options { grid-template-columns: 1fr; }
-    .option { min-height: 3.1rem; font-size: 1.05rem; padding-inline: 0.75em; gap: 0.5em; }
+    /* Možnosti sú vysoké a stále na tom istom mieste nad panelom, otázka zaberie zvyšok. */
+    section:has(> .options) { align-self: stretch; grid-template-rows: minmax(min-content, 1fr) auto; }
+    .option { min-height: clamp(3.1rem, 8.6svh, 5rem); font-size: 1.1rem; padding-inline: 0.75em; gap: 0.5em; }
     .status { font-size: 1.6rem; }
     /* Na úzkom displeji stačí názov tímu. */
     .members { display: none; }
   }
-  @media (max-width: 640px) and (max-height: 720px) {
+  @media (max-width: 640px) and (max-height: 780px) {
     main { padding-top: 0.75rem; }
     section { padding: 0.4rem 0; gap: 0.45rem; }
     .options { gap: 0.45rem; }
     .question { min-height: 5.5rem; padding: 0.5rem 0.75rem 0.6rem; gap: 0.25rem; }
     .question h1 { font-size: 1.6rem; }
-    .option { min-height: 2.75rem; }
     .board { gap: 0.45rem; }
     .board .tile { min-height: 3.2rem; font-size: 1.4rem; }
-    .middle { min-height: 7.5rem; padding-block: 0.6rem; gap: 0.3rem; }
+    .middle { min-height: 7.9rem; padding-block: 0.6rem; gap: 0.3rem; }
     .middle :global(.num) { font-size: 1.9rem; }
     .status { font-size: 1.4rem; }
+  }
+  @media (max-width: 640px) and (max-height: 600px) {
+    main { padding-top: 0.4rem; }
+    .who { padding-block: 0; margin-bottom: 0; }
+    .question { min-height: 4.5rem; padding-block: 0.3rem 0.4rem; }
+    .question h1 { font-size: 1.45rem; }
+    .option { min-height: 2.75rem; }
+    .middle { min-height: 6.5rem; padding-block: 0.4rem; gap: 0.2rem; }
   }
   @media (max-height: 520px) {
     main { padding-top: 0.5rem; }
@@ -389,7 +445,8 @@
     .question h1 { font-size: 1.6rem; }
     .tag { font-size: 0.9rem; }
     .options { grid-template-columns: 1fr 1fr; }
-    .option { min-height: 2.7rem; font-size: 1.05rem; padding-block: 0.2em; }
+    .option { min-height: clamp(2.6rem, 13.5svh, 4.25rem); font-size: 1.05rem; padding-block: 0.2em; }
+    .who { padding-block: 0; margin-bottom: 0; }
     .middle { width: min(44rem, 100%); min-height: 3.6rem; padding: 0.35rem 1rem; gap: 0.1rem 1.25rem; grid-auto-flow: column; align-items: center; justify-content: center; }
     .middle :global(.clock) { width: 9rem; }
     .status { font-size: 1.4rem; }

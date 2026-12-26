@@ -33,7 +33,7 @@
 
 <style>
   .clock { display: grid; justify-items: center; gap: 0.4rem; width: min(26rem, 100%); }
-  .num { font: 900 clamp(2.2rem, 6.5vh, 4.25rem) / 0.9 var(--display); font-variant-numeric: tabular-nums; }
+  .num { font: 900 clamp(2.2rem, 6.5svh, 4.25rem) / 0.9 var(--display); font-variant-numeric: tabular-nums; }
   .track { width: 100%; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
   .track span { display: block; height: 100%; background: var(--cream); }
   .off { opacity: 0.5; }

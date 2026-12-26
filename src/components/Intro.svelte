@@ -43,7 +43,7 @@
 <style>
   .intro { position: absolute; inset: 0; z-index: 10; overflow: hidden; }
   .shake { position: absolute; inset: -30px; }
-  .side { position: absolute; inset: 0; display: flex; padding: 9vh 9vw; }
+  .side { position: absolute; inset: 0; display: flex; padding: 9svh 9vw; }
   .l { background: var(--p0); clip-path: polygon(0 0, calc(50% + 5vw) 0, calc(50% - 5vw) 100%, 0 100%); align-items: flex-start; }
   .r { background: var(--p1); clip-path: polygon(calc(50% + 5vw) 0, 100% 0, 100% 100%, calc(50% - 5vw) 100%); align-items: flex-end; justify-content: flex-end; }
   .name { font: 900 clamp(2.5rem, 8vw, 8rem) / 1 var(--display); max-width: 45vw; overflow-wrap: anywhere; }

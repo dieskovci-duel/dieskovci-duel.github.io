@@ -160,10 +160,10 @@
 </main>
 
 <style>
-  main { --row: clamp(2.9rem, 7.4vh, 4rem); position: relative; min-height: 100%; display: grid; grid-template: auto minmax(max-content, 1fr) auto / minmax(0, 1fr); }
+  main { --row: clamp(2.9rem, 7.4svh, 4rem); position: relative; min-height: 100%; display: grid; grid-template: auto minmax(max-content, 1fr) auto / minmax(0, 1fr); }
 
   .stage {
-    position: relative; width: min(80rem, 100%); margin: 0 auto; padding: clamp(1rem, 4vh, 2.5rem) clamp(1.25rem, 4vw, 3.5rem);
+    position: relative; width: min(80rem, 100%); margin: 0 auto; padding: clamp(1rem, 4svh, 2.5rem) clamp(1.25rem, 4vw, 3.5rem);
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; column-gap: clamp(3.5rem, 11vw, 11rem);
   }
   .stage.online { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: clamp(1rem, 3vw, 3rem); }
@@ -174,7 +174,7 @@
   .team { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.55rem; }
   .t0 { --c: var(--p0); }
   .t1 { --c: var(--p1); }
-  h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; margin-bottom: 0.35rem; font: 900 clamp(2.5rem, min(9vh, 6vw), 5rem) / 0.95 var(--display); }
+  h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 1rem; margin-bottom: 0.35rem; font: 900 clamp(2.5rem, min(9svh, 6vw), 5rem) / 0.95 var(--display); }
   small { font: 600 1.05rem/1.2 var(--text); }
   ul { display: contents; list-style: none; }
   li, form, .free { min-height: var(--row); border-radius: 10px; }
@@ -201,8 +201,8 @@
 
   .invite { display: grid; justify-items: center; gap: 0.7rem; padding: 1rem 1.4rem 1.1rem; background: var(--studio); border-radius: 14px; text-align: center; }
   .invite p { color: var(--muted); }
-  .invite strong { display: block; font: 900 clamp(2.5rem, 8vh, 4.5rem) / 0.95 var(--display); letter-spacing: 0.05em; margin-right: -0.05em; user-select: all; -webkit-user-select: all; }
-  .qr { display: block; width: clamp(6rem, 24vh, 13rem); border-radius: 10px; }
+  .invite strong { display: block; font: 900 clamp(2.5rem, 8svh, 4.5rem) / 0.95 var(--display); letter-spacing: 0.05em; margin-right: -0.05em; user-select: all; -webkit-user-select: all; }
+  .qr { display: block; width: clamp(6rem, 24svh, 13rem); border-radius: 10px; }
   .copy { border: 2px solid var(--line); border-radius: 10px; background: none; padding: 0.45em 1em; font-weight: 700; }
   .copy:hover { background: var(--panel); }
   .local { max-width: 13rem; font-size: 0.9rem; line-height: 1.3; }
@@ -224,7 +224,7 @@
   .choices label:hover span { background: var(--line); }
   .choices input:checked + span { background: var(--cream); color: var(--studio); }
   .choices input:focus-visible + span { outline: 3px solid var(--cream); outline-offset: 3px; }
-  .start { font: 850 clamp(1.9rem, 5vh, 2.75rem) / 1 var(--display); padding: 0.5em 1.5em 0.55em; }
+  .start { font: 850 clamp(1.9rem, 5svh, 2.75rem) / 1 var(--display); padding: 0.5em 1.5em 0.55em; }
 
   /* Tablet na výšku: pozvánka je pás nad tímami, mená tak majú celú šírku polovice. */
   @media (min-width: 721px) and (max-width: 1000px) and (min-height: 521px) {

@@ -20,6 +20,11 @@ const answer = (m: Match, option: number | null) => {
   assert.equal(act(m, { type: 'answer', option }), true);
   if (m.phase === 'suspense') tick(m, RULES.time.suspense);
 };
+const stake = (m: Match, value: number) => {
+  assert.equal(act(m, { type: 'stake', value }), true);
+  tick(m, RULES.time.staked);
+  assert.equal(m.phase, 'answer');
+};
 const next = (m: Match) => assert.equal(act(m, { type: 'next' }), true);
 function minute(m: Match, right: number) {
   assert.equal(act(m, { type: 'start' }), true);
@@ -35,7 +40,7 @@ function toRound(m: Match, round: 2 | 3) {
   next(m);
   while (m.round === 2) {
     act(m, { type: 'pick', cat: m.content.board2.findIndex((b) => b.questions.length) });
-    act(m, { type: 'stake', value: 20 });
+    stake(m, 20);
     answer(m, good(m));
     next(m);
   }
@@ -91,7 +96,7 @@ test('2. kolo: súper môže po chybe získať alebo stratiť rovnakú stávku',
   assert.equal(act(m, { type: 'pick', cat: 0 }), true);
   assert.equal(viewOf(m).question, null, 'pri stávke je vidieť iba kategóriu');
   assert.equal(act(m, { type: 'stake', value: 150 }), false, 'v 2. kole je strop 100');
-  act(m, { type: 'stake', value: 80 });
+  stake(m, 80);
   answer(m, bad(m));
   assert.equal(m.phase, 'steal');
   assert.equal(viewOf(m).answer, null);
@@ -100,7 +105,7 @@ test('2. kolo: súper môže po chybe získať alebo stratiť rovnakú stávku',
   assert.deepEqual(m.scores, [-80, 80]);
   next(m);
   assert.equal(m.side, 1);
-  act(m, { type: 'pick', cat: 0 }); act(m, { type: 'stake', value: 100 });
+  act(m, { type: 'pick', cat: 0 }); stake(m, 100);
   tick(m, RULES.time.answer);
   assert.deepEqual(m.scores, [-80, -20], 'mlčanie stojí stávku');
   answer(m, bad(m));
@@ -109,7 +114,7 @@ test('2. kolo: súper môže po chybe získať alebo stratiť rovnakú stávku',
   assert.equal(m.content.board2[0].questions.length, 0);
   next(m);
   assert.equal(act(m, { type: 'pick', cat: 0 }), false, 'vyčerpaná kategória');
-  act(m, { type: 'pick', cat: 1 }); act(m, { type: 'stake', value: 20 }); answer(m, null);
+  act(m, { type: 'pick', cat: 1 }); stake(m, 20); answer(m, null);
   const before = [...m.scores];
   answer(m, null);
   assert.deepEqual(m.scores, before, 'kto neriskuje, nestráca');
@@ -123,7 +128,7 @@ test('3. kolo: kategóriu vyberá súper, stávka do 350, súper neodpovedá', (
   assert.equal(viewOf(m).active, 1, 'vyberá súper');
   act(m, { type: 'pick', cat: 0 });
   assert.equal(viewOf(m).active, 0, 'stávku určuje odpovedajúci');
-  act(m, { type: 'stake', value: 350 });
+  stake(m, 350);
   answer(m, bad(m));
   assert.equal(m.phase, 'reveal');
   assert.deepEqual(m.scores, [a - 350, b]);
@@ -144,7 +149,7 @@ test('slovo má vždy celý tím, ktorý je na rade', () => {
   tick(m, 60); next(m);
   assert.equal(active(), 1);
   minute(m, 0); next(m); next(m);
-  act(m, { type: 'pick', cat: 0 }); act(m, { type: 'stake', value: 20 });
+  act(m, { type: 'pick', cat: 0 }); stake(m, 20);
   assert.equal(active(), 0);
   act(m, { type: 'answer', option: bad(m) });
   assert.equal(active(), 0, 'napätie patrí tomu, kto odpovedal');
@@ -157,7 +162,7 @@ test('slovo má vždy celý tím, ktorý je na rade', () => {
 test('rezerva na sieť predlžuje čas na odpoveď', () => {
   const m = make();
   toRound(m, 2); next(m);
-  act(m, { type: 'pick', cat: 0 }); act(m, { type: 'stake', value: 20 });
+  act(m, { type: 'pick', cat: 0 }); stake(m, 20);
   tick(m, RULES.time.answer + 0.5, 1);
   assert.equal(m.phase, 'answer');
   assert.equal(viewOf(m).time, 0);
@@ -219,6 +224,21 @@ test('losovanie: vyradené nikdy, použité až nakoniec, rodinná kategória v�
     assert.ok(flat.every((q) => !retired.has(q.id) && !used.has(q.id)));
     assert.ok(c.board2.some((b) => b.cat === FAMILY) && c.board3.some((b) => b.cat === FAMILY));
   }
+});
+
+test('stávku najprv uvidia všetci, otázka a čas na odpoveď prídu až potom', () => {
+  const m = make();
+  toRound(m, 2);
+  next(m);
+  act(m, { type: 'pick', cat: 0 });
+  assert.equal(act(m, { type: 'stake', value: 60 }), true);
+  const v = viewOf(m);
+  assert.deepEqual([v.phase, v.stake, v.question, v.options, v.running], ['staked', 60, null, [], false]);
+  assert.equal(act(m, { type: 'stake', value: 100 }), false, 'stávka sa už nedá zmeniť');
+  assert.equal(act(m, { type: 'answer', option: 0 }), false);
+  tick(m, RULES.time.staked);
+  assert.equal(m.phase, 'answer');
+  assert.equal(viewOf(m).time, RULES.time.answer);
 });
 
 test('vlastná otázka v kategórii z hry padne prednostne, kým nebola použitá', () => {

@@ -48,7 +48,7 @@ export const RULES = {
   boards: { full: [10, 10], short: [5, 6] },
   time: {
     round: 7, ready: 45, rapidMark: 0.9, rapidEnd: 6,
-    pick: 30, stake: 20, answer: 20, steal: 12, suspense: 1.3, reveal: 6,
+    pick: 30, stake: 20, staked: 1.9, answer: 20, steal: 12, suspense: 1.3, reveal: 6,
   },
 } as const;
 
@@ -60,6 +60,7 @@ export const RULES = {
  * rapidEnd  súhrn minúty
  * pick      výber kategórie
  * stake     výber stávky
+ * staked    všetci vidia, koľko sa stavilo, otázka je ešte skrytá
  * answer    odpovedá tím, ktorý je na rade
  * steal     2. kolo: súper môže riskovať za rovnakú stávku
  * suspense  odpoveď je zamknutá, napätá pauza
@@ -68,7 +69,7 @@ export const RULES = {
  */
 export type Phase =
   | 'round' | 'ready' | 'rapid' | 'rapidMark' | 'rapidEnd'
-  | 'pick' | 'stake' | 'answer' | 'steal' | 'suspense' | 'reveal' | 'done';
+  | 'pick' | 'stake' | 'staked' | 'answer' | 'steal' | 'suspense' | 'reveal' | 'done';
 
 export type Action =
   | { type: 'start' }
@@ -214,7 +215,7 @@ export function activeSide(m: Pick<Match, 'phase' | 'round' | 'side' | 'stealing
     case 'pick': return m.round === 3 ? other(m.side) : m.side;
     case 'steal': return other(m.side);
     case 'suspense': return m.stealing ? other(m.side) : m.side;
-    case 'ready': case 'rapid': case 'rapidMark': case 'stake': case 'answer': return m.side;
+    case 'ready': case 'rapid': case 'rapidMark': case 'stake': case 'staked': case 'answer': return m.side;
     default: return null;
   }
 }
@@ -339,7 +340,7 @@ export function act(m: Match, action: Action, rng: Rng = Math.random): boolean {
       if (m.phase !== 'stake' || m.round === 1) return false;
       if (!(RULES.stakes[m.round] as readonly number[]).includes(action.value)) return false;
       m.stake = action.value;
-      enter(m, 'answer', RULES.time.answer);
+      enter(m, 'staked', RULES.time.staked);
       return true;
     case 'answer': {
       const { option } = action;
@@ -394,6 +395,9 @@ export function tick(m: Match, seconds: number, grace = 0, rng: Rng = Math.rando
     }
     case 'stake':
       act(m, { type: 'stake', value: RULES.stakes[2][0] }, rng);
+      break;
+    case 'staked':
+      enter(m, 'answer', RULES.time.answer);
       break;
     case 'answer':
     case 'steal':
@@ -452,7 +456,7 @@ export interface View {
 
 export function viewOf(m: Match, paused = false): View {
   const open = m.phase === 'reveal' || m.phase === 'rapidMark';
-  const q = m.phase === 'stake' ? null : m.question;
+  const q = m.phase === 'stake' || m.phase === 'staked' ? null : m.question;
   const rapid = m.phase === 'rapid' || m.phase === 'rapidMark' || m.phase === 'ready';
   const per = m.round === 2 ? 2 : 1;
   return {

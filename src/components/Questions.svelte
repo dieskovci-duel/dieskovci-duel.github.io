@@ -241,8 +241,8 @@
 
   form {
     position: relative; isolation: isolate; overflow: hidden; border-radius: 18px;
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(0.6rem, 1.6vh, 1rem);
-    padding: clamp(1rem, 5vh, 3rem) clamp(0.75rem, 4vw, 3rem) 0;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(0.6rem, 1.6svh, 1rem);
+    padding: clamp(1rem, 5svh, 3rem) clamp(0.75rem, 4vw, 3rem) 0;
   }
   /* Presah o pixel, aby na okraji nepresvital krémový podklad švíka. */
   .halves { z-index: -1; inset: -1px; }
@@ -265,7 +265,7 @@
   .ask { width: min(34rem, 100%); padding: 0.8rem 1.1rem; display: grid; justify-items: center; gap: 0.5rem; background: var(--studio); border: 3px solid var(--cream); border-radius: 14px; text-align: center; }
   .ask div { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.2rem 1rem; }
   .ask p { font-weight: 650; text-wrap: balance; }
-  .question { grid-column: 1 / -1; align-content: center; min-height: clamp(8rem, 24vh, 13rem); text-align: center; }
+  .question { grid-column: 1 / -1; align-content: center; min-height: clamp(8rem, 24svh, 13rem); text-align: center; }
 
   /* Pole rastie s textom: neviditeľná kópia textu drží výšku. */
   .grow { display: grid; font-size: 1.25rem; font-weight: 650; line-height: 1.25; }
@@ -275,8 +275,8 @@
   textarea { width: 100%; height: 100%; resize: none; overflow: hidden; border: 0; outline: 0; background: none; font: inherit; color: inherit; text-align: inherit; }
   textarea::placeholder { color: var(--muted); opacity: 0.75; }
 
-  .foot { grid-column: 1 / -1; justify-self: center; width: min(34rem, 100%); margin-top: clamp(0.4rem, 3vh, 2rem); padding: 0.9rem 1.25rem 1.1rem; display: grid; justify-items: center; gap: 0.7rem; background: var(--studio); border-radius: 14px 14px 0 0; text-align: center; }
-  .foot .btn { font: 850 clamp(1.6rem, 4vh, 2.1rem) / 1 var(--display); padding: 0.5em 1.4em 0.55em; }
+  .foot { grid-column: 1 / -1; justify-self: center; width: min(34rem, 100%); margin-top: clamp(0.4rem, 3svh, 2rem); padding: 0.9rem 1.25rem 1.1rem; display: grid; justify-items: center; gap: 0.7rem; background: var(--studio); border-radius: 14px 14px 0 0; text-align: center; }
+  .foot .btn { font: 850 clamp(1.6rem, 4svh, 2.1rem) / 1 var(--display); padding: 0.5em 1.4em 0.55em; }
   .error { color: #ffb199; font-weight: 650; }
 
   section { margin-top: 2.75rem; }

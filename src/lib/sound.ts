@@ -41,6 +41,10 @@ const sounds = {
     tone(520, 0, 0.09, 'square', 0.07);
     tone(780, 0.07, 0.13, 'square', 0.07);
   },
+  bet() {
+    [392, 523, 784].forEach((f, i) => tone(f, i * 0.09, 0.18, 'square', 0.07));
+    tone(110, 0.3, 0.4, 'sine', 0.35, 70);
+  },
   steal() {
     tone(240, 0, 0.18, 'sawtooth', 0.1);
     tone(360, 0.14, 0.3, 'sawtooth', 0.1, 480);

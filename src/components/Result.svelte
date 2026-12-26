@@ -53,11 +53,11 @@
 </div>
 
 <style>
-  .result { position: relative; grid-row: 1 / -1; align-self: center; display: grid; justify-items: center; gap: clamp(1rem, 3vh, 2rem); text-align: center; padding-bottom: 1.25rem; }
-  .lead { font-size: clamp(1.25rem, 3.5vh, 2rem); font-weight: 650; }
+  .result { position: relative; grid-row: 1 / -1; align-self: center; display: grid; justify-items: center; gap: clamp(1rem, 3svh, 2rem); text-align: center; padding-bottom: 1.25rem; }
+  .lead { font-size: clamp(1.25rem, 3.5svh, 2rem); font-weight: 650; }
   .name { font: 900 clamp(4.5rem, 17vw, 17rem) / 0.85 var(--display); overflow-wrap: anywhere; }
   .final { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0.3rem 1.2rem; font-size: 1.25rem; font-weight: 650; }
-  .final strong { font: 900 clamp(2.5rem, 7vh, 4.5rem) / 1 var(--display); }
+  .final strong { font: 900 clamp(2.5rem, 7svh, 4.5rem) / 1 var(--display); }
   .actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1.2rem; }
   .actions .btn { font-size: 1.25rem; }
 </style>

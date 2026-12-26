@@ -75,21 +75,21 @@
     position: relative; min-height: 100%;
     display: grid; grid-template: 'title title' minmax(0, 1.15fr) 'here online' minmax(0, 1fr) 'nav nav' auto / minmax(0, 1fr) minmax(0, 1fr);
   }
-  .title { grid-area: title; place-self: end center; position: relative; display: flex; font: 900 clamp(5rem, min(40vh, 34vw), 30rem) / 0.8 var(--display); letter-spacing: -0.01em; padding-top: 1.25rem; }
+  .title { grid-area: title; place-self: end center; position: relative; display: flex; font: 900 clamp(5rem, min(40svh, 34vw), 30rem) / 0.8 var(--display); letter-spacing: -0.01em; padding-top: 1.25rem; }
   /* Písmená počas nástupu prelietajú ponad tlačidlá, nesmú im brať kliknutia. */
   .title { pointer-events: none; }
   .title span { display: block; }
 
   section {
     position: relative; align-self: stretch; display: grid; justify-self: center;
-    width: 100%; max-width: 34rem; padding: clamp(1.25rem, 4.4vh, 3.5rem) clamp(1.5rem, 4.5vw, 4rem);
+    width: 100%; max-width: 34rem; padding: clamp(1.25rem, 4.4svh, 3.5rem) clamp(1.5rem, 4.5vw, 4rem);
     grid-template-columns: minmax(0, 1fr); align-content: start;
   }
   .here { grid-area: here; --c: var(--p0); }
   .online { grid-area: online; --c: var(--p1); }
-  h2 { font: 850 clamp(1.9rem, min(5.4vh, 3.4vw), 3.2rem) / 1 var(--display); }
+  h2 { font: 850 clamp(1.9rem, min(5.4svh, 3.4vw), 3.2rem) / 1 var(--display); }
   p { margin: 0.35rem 0 1.1rem; }
-  .big { background: var(--c); font: 850 clamp(1.8rem, 4.6vh, 2.6rem) / 1 var(--display); min-height: 4.25rem; padding: 0.4em 1em; }
+  .big { background: var(--c); font: 850 clamp(1.8rem, 4.6svh, 2.6rem) / 1 var(--display); min-height: 4.25rem; padding: 0.4em 1em; }
 
   /* Pole a tlačidlo tvoria jeden celok. */
   form { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-top: 0.75rem; background: var(--studio); border: 2px solid var(--c); border-radius: 10px; }
@@ -106,17 +106,17 @@
 
   @media (max-width: 720px) {
     main { grid-template: 'title' auto 'here' minmax(max-content, 1fr) 'online' minmax(max-content, 1.15fr) 'nav' auto / minmax(0, 1fr); }
-    .title { place-self: center; font-size: min(27vh, 54vw); padding-top: 1.75rem; }
-    section { max-width: none; padding: clamp(0.75rem, 2.5vh, 1.5rem) 1.5rem; align-content: center; }
-    .online { padding-top: calc(2.4rem + 1vh); }
-    h2 { font-size: clamp(1.8rem, 4.4vh, 2.4rem); }
+    .title { place-self: center; font-size: min(27svh, 54vw); padding-top: 1.75rem; }
+    section { max-width: none; padding: clamp(0.75rem, 2.5svh, 1.5rem) 1.5rem; align-content: center; }
+    .online { padding-top: calc(2.4rem + 1svh); }
+    h2 { font-size: clamp(1.8rem, 4.4svh, 2.4rem); }
     p { margin: 0.2rem 0 0.8rem; }
     .big { min-height: 3.75rem; }
     nav { gap: 0; padding-inline: 0.25rem; justify-content: space-around; }
     nav button { padding: 0 0.5rem; font-size: 1rem; }
   }
   @media (max-width: 720px) and (max-height: 700px) {
-    .title { font-size: 21vh; padding-top: 1rem; }
+    .title { font-size: 21svh; padding-top: 1rem; }
     section { padding-block: 0.5rem; }
     .online { padding-top: 2.5rem; }
     h2 { font-size: 1.7rem; }
@@ -128,7 +128,7 @@
   }
   @media (min-width: 721px) and (max-height: 520px) {
     main { grid-template-rows: auto minmax(0, 1fr) auto; }
-    .title { font-size: 32vh; padding-top: 0.75rem; }
+    .title { font-size: 32svh; padding-top: 0.75rem; }
     section { padding-block: 0.75rem 0.5rem; }
     h2 { font-size: 1.6rem; }
     p { margin: 0 0 0.45rem; font-size: 0.95rem; }

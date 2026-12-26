@@ -96,9 +96,9 @@
 </main>
 
 <style>
-  main { max-width: 76rem; margin: 0 auto; padding: clamp(1.25rem, 4vh, 2.5rem) clamp(1.25rem, 4vw, 3rem) 4rem; }
+  main { max-width: 76rem; margin: 0 auto; padding: clamp(1.25rem, 4svh, 2.5rem) clamp(1.25rem, 4vw, 3rem) 4rem; }
   .lead { max-width: 44rem; font-size: clamp(1.15rem, 1.7vw, 1.4rem); text-wrap: pretty; }
-  section { margin-top: clamp(3rem, 9vh, 6rem); display: grid; gap: clamp(2rem, 5vh, 3.5rem); }
+  section { margin-top: clamp(3rem, 9svh, 6rem); display: grid; gap: clamp(2rem, 5svh, 3.5rem); }
   .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: 1.25rem clamp(2rem, 5vw, 5rem); }
   .text { display: grid; gap: 0.75rem; }
   .text p { max-width: 32rem; font-size: 1.15rem; }
@@ -110,7 +110,7 @@
   img { display: block; width: 100%; height: auto; border-radius: 14px; }
   figcaption { margin-top: 0.6rem; color: var(--muted); font-size: 1rem; }
 
-  .end { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; gap: 2.5rem clamp(2rem, 5vw, 5rem); padding-top: clamp(2rem, 5vh, 3.5rem); border-top: 2px solid var(--line); }
+  .end { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: start; gap: 2.5rem clamp(2rem, 5vw, 5rem); padding-top: clamp(2rem, 5svh, 3.5rem); border-top: 2px solid var(--line); }
   .points p { margin-top: 0.8rem; color: var(--muted); }
   table { width: 100%; margin-top: 0.75rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   th, td { padding: 0.7rem 0.5rem; text-align: right; line-height: 1.2; }
